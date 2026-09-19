@@ -1,0 +1,55 @@
+name: "Báo lỗi"
+description: "Có gì đó chạy sai."
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: hientuong
+    attributes:
+      label: Hiện tượng
+      description: Đang xảy ra chuyện gì?
+    validations:
+      required: true
+
+  - type: textarea
+    id: taohien
+    attributes:
+      label: Các bước tái hiện
+      value: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+
+  - type: textarea
+    id: mongdoi
+    attributes:
+      label: Kết quả mong đợi
+    validations:
+      required: true
+
+  - type: dropdown
+    id: vai
+    attributes:
+      label: Xảy ra với vai nào?
+      options:
+        - "Học viên"
+        - "Giảng viên"
+        - "Quản trị"
+        - "Khách chưa đăng nhập"
+        - "Nhiều vai / chưa rõ"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mucdo
+    attributes:
+      label: Mức độ nghiêm trọng
+      options:
+        - "Chặn demo: mất dữ liệu hoặc vượt quyền"
+        - "Nghiêm trọng: chặn công việc của người khác"
+        - "Trung bình: có cách né tạm"
+        - "Nhẹ: lỗi nhỏ, giao diện"
+    validations:
+      required: true

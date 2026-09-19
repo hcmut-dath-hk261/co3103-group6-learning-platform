@@ -1,0 +1,62 @@
+name: "Nhiệm vụ / Chức năng"
+description: "Một việc cần làm: viết code, vẽ diagram, soạn một phần báo cáo."
+title: "[Task] "
+labels: ["task"]
+body:
+  - type: textarea
+    id: mota
+    attributes:
+      label: Cần làm gì?
+      description: Mô tả rõ phạm vi công việc. Người khác đọc vào phải hiểu ngay.
+      placeholder: "Cho phép học viên ghi danh vào khoá học và chặn ghi danh trùng."
+    validations:
+      required: true
+
+  - type: textarea
+    id: dieukien
+    attributes:
+      label: Thế nào là xong? (Definition of Done)
+      description: Liệt kê thành các ô kiểm tra được. Rubric chấm tiêu chí nghiệm thu, nên viết cụ thể.
+      value: |
+        - [ ] 
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+
+  - type: dropdown
+    id: phan
+    attributes:
+      label: Thuộc phần nào của đồ án?
+      options:
+        - "Core: tài khoản và phân quyền"
+        - "Core: khoá học và nội dung"
+        - "Core: ghi danh và tiến độ"
+        - "Core: bài tập và chấm điểm"
+        - "Core: tương tác và thông báo"
+        - "Core: quản trị, báo cáo, audit log"
+        - "Nâng cao: gợi ý lộ trình học (hướng 2)"
+        - "Nâng cao: đánh giá và so baseline"
+        - "Kiểm thử"
+        - "Triển khai và seed data"
+        - "Tài liệu / Báo cáo / Thuyết trình"
+        - "Hạ tầng repo, CI, công cụ"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: moc
+    attributes:
+      label: Thuộc mốc nộp nào?
+      options:
+        - "Proposal (20/09/2026)"
+        - "Interim report (01/11/2026)"
+        - "Final + Demo (13/12/2026)"
+    validations:
+      required: true
+
+  - type: input
+    id: hanchot
+    attributes:
+      label: Hạn chót nội bộ dự kiến
+      placeholder: "05/10/2026"

@@ -1,0 +1,53 @@
+#!/bin/sh
+# Kiểm tra commit message theo Conventional Commits, và cảnh báo nếu đang ở main.
+
+msg_file=$1
+first_line=$(head -n1 "$msg_file")
+
+# Bỏ qua commit merge và revert do git tự sinh
+case "$first_line" in
+    Merge*|Revert*|fixup!*|squash!*) exit 0 ;;
+esac
+
+pattern='^(feat|fix|docs|refactor|test|chore|exp)(\([a-z0-9._-]+\))?: .+'
+
+if ! printf '%s' "$first_line" | grep -Eq "$pattern"; then
+    cat >&2 <<MSG
+
+  ┌────────────────────────────────────────────────────────┐
+  │  Commit message chưa đúng quy ước                      │
+  └────────────────────────────────────────────────────────┘
+
+  Nhận được:  $first_line
+
+  Định dạng:  <loại>(<phạm vi>): <mô tả>
+
+  Loại hợp lệ: feat, fix, docs, refactor, test, chore, exp
+
+  Ví dụ:
+      feat(enrollment): thêm kiểm tra đã ghi danh trùng khoá học
+      fix(progress): sửa lỗi cộng dồn tiến độ khi học lại bài cũ
+      docs(report): bổ sung sơ đồ luồng cho phần nộp bài tập
+      exp(recsys): so lọc cộng tác với baseline phổ biến nhất
+
+MSG
+    exit 1
+fi
+
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+if [ "$branch" = "main" ]; then
+    cat >&2 <<'MSG'
+
+  ⚠  Bạn đang commit trên nhánh main.
+
+  Commit này được ghi lại, nhưng sẽ không push lên được.
+  Chuyển sang nhánh riêng trước khi làm tiếp:
+
+      git branch feature/<số-issue>-<mô-tả>
+      git reset --hard origin/main
+      git checkout feature/<số-issue>-<mô-tả>
+
+MSG
+fi
+
+exit 0

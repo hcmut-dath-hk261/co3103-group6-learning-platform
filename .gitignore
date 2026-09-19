@@ -1,0 +1,41 @@
+# ── OS ─────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Editor / IDE ───────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.iml
+
+# ── Bí mật và biến môi trường ──────────────────
+# Đề bài chấm trừ nếu repo có secret. Không có ngoại lệ nào cho "chỉ là khoá test".
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*serviceAccount*.json
+*service-account*.json
+
+# ── Log và file tạm ────────────────────────────
+*.log
+tmp/
+temp/
+
+# ── Sinh ra bởi bộ build proposal ──────────────
+proposal/print.html
+proposal/v1/print.html
+
+# ── Artifact biên dịch (bổ sung khi nhóm chốt stack) ─
+build/
+dist/
+out/
+target/
+node_modules/
+__pycache__/
+*.pyc
+
+# ── Cấu hình cục bộ của Claude Code (cá nhân, không commit) ─
+.claude/settings.local.json
+.claude/worktrees/
