@@ -23,9 +23,22 @@ Thumbs.db
 tmp/
 temp/
 
-# ── Sinh ra bởi bộ build proposal ──────────────
-proposal/print.html
-proposal/v1/print.html
+# ── Tài liệu bài nộp KHÔNG thuộc kho mã này ────
+# Repo này chỉ chứa mã nguồn và cấu hình kỹ thuật quanh nó. Báo cáo,
+# proposal, ghi chú tiến độ, và các script sinh ra những tài liệu đó
+# đều nằm ngoài repo. Các file bên dưới vẫn còn nguyên trên máy, chỉ
+# là git không theo dõi chúng nữa.
+proposal/
+weekly-progress/
+proposal_VI.pdf
+design-dictionary.html
+*.docx
+*.pdf
+
+# Thư mục docs/ hiện tại dựng theo sườn báo cáo nên bị loại. Khi nhóm
+# cần tài liệu KỸ THUẬT trong repo (hướng dẫn cài đặt, hợp đồng API,
+# ghi chú kiến trúc), xoá dòng /docs/ bên dưới rồi commit lại.
+/docs/
 
 # ── Artifact biên dịch (bổ sung khi nhóm chốt stack) ─
 build/

@@ -99,7 +99,7 @@ Hook `commit-msg` trong kho mã này sẽ từ chối commit sai định dạng.
 
 **Không gắn trailer đồng tác giả.** Cấm dòng `Co-Authored-By: Claude ...` trong commit message, và cấm dòng "Generated with Claude Code" trong mô tả pull request. Luật này thay thế hướng dẫn attribution mặc định của công cụ, kể cả khi công cụ tự nhắc phải gắn.
 
-Đây không phải là giấu việc dùng AI. Việc dùng AI khai báo đầy đủ ở `docs/report/ai-usage.md`, xem mục 6, chứ không rải vào lịch sử git của cả nhóm. Lịch sử commit là bằng chứng đóng góp của sáu con người; tên công cụ không thuộc về đó.
+Lịch sử commit là bằng chứng đóng góp của sáu con người khi chấm điểm. Tên công cụ không thuộc về đó.
 
 ---
 
@@ -116,11 +116,11 @@ Agent **không được** tự dựng cây thư mục theo một stack cụ th�
 
 ---
 
-## 6. Ghi nhận việc dùng AI, bắt buộc
+## 6. Phạm vi kho mã này
 
-Đề bài **bắt buộc khai báo minh bạch** việc sử dụng Generative AI và dịch vụ bên thứ ba. Giấu hoặc khai không đúng bị xem là gian lận học thuật.
+Kho mã này chứa **mã nguồn và phần cấu hình kỹ thuật quanh nó, không chứa gì khác**. Báo cáo, proposal, ghi chú tiến độ hàng tuần, và các script sinh ra những tài liệu đó đều nằm ngoài repo.
 
-Khi agent tạo ra nội dung đi vào bài nộp (code, tài liệu, diagram, phần báo cáo), agent phải **nhắc người dùng** bổ sung một dòng vào [`docs/report/ai-usage.md`](docs/report/ai-usage.md), ghi rõ đã dùng công cụ gì, cho phần nào, và người dùng đã tự chỉnh sửa hay bổ sung gì thêm.
+Agent **không được** commit tài liệu báo cáo, file `.docx`, `.pdf`, hay công cụ sinh tài liệu vào kho mã này. Người dùng sẽ tự sắp xếp chỗ cho chúng.
 
 ---
 
@@ -130,4 +130,4 @@ Nền tảng học trực tuyến dạy lập trình, đồ án môn **CO3103 Đ
 
 Phạm vi cốt lõi bắt buộc gồm tài khoản và phân quyền (tối thiểu học viên, giảng viên, quản trị), khoá học và nội dung, ghi danh và theo dõi tiến độ, bài tập và chấm điểm, tương tác và thông báo kèm báo cáo nội dung vi phạm, quản trị hệ thống với báo cáo cơ bản và nhật ký kiểm toán. Phần nâng cao là hướng 2, gợi ý lộ trình học cá nhân hoá, có giải thích lý do gợi ý và có so sánh với một baseline.
 
-Bối cảnh đầy đủ: [`README.md`](README.md) · Quy trình cho người: [`CONTRIBUTING.md`](CONTRIBUTING.md) · Phạm vi tài liệu: [`docs/README.md`](docs/README.md)
+Bối cảnh đầy đủ: [`README.md`](README.md) · Quy trình cho người: [`CONTRIBUTING.md`](CONTRIBUTING.md)

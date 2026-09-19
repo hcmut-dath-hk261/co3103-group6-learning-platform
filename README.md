@@ -2,7 +2,7 @@
 
 Course project for **CO3103 Programming Integration Project (Đồ án tổng hợp), semester 261**, Ho Chi Minh City University of Technology, VNU-HCM.
 
-This README is written in English because the course requires English for every graded document, the presentation and the live demo. Team-facing process documents ([`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md)) stay in Vietnamese so that all six members read them properly.
+This README is written in English because the course requires English for the presentation and every graded document. Team-facing process documents ([`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md)) stay in Vietnamese so that all six members read them properly.
 
 ---
 
@@ -57,19 +57,14 @@ Late submissions lose 20% of that item's marks per day. A corrupt file, a link w
 
 ```
 .
-├── docs/
-│   ├── requirements/   User stories, use cases, MVP scope, out-of-scope, acceptance criteria
-│   ├── design/         Architecture, data model, API contract, UI/UX
-│   ├── advanced/       Direction 2: algorithm, baseline, metrics, evaluation results
-│   ├── testing/        Test plan, test cases, execution results
-│   ├── deployment/     Install guide, seed data, reproducibility notes
-│   └── report/         Proposal, interim report, final report, AI usage disclosure
-├── proposal/           Proposal build toolchain (content.json + scripts → .docx)
-├── weekly-progress/    Weekly progress notes feeding the course Google Doc
 ├── .githooks/          Client-side git guards, enabled by scripts/setup.sh
+├── .github/            Pull request and issue templates
+├── scripts/setup.sh    Run once after cloning
 ├── AGENTS.md           Rules for AI agents (Claude Code, Cursor, Copilot and others)
 └── CONTRIBUTING.md     Team workflow. Read this before your first commit.
 ```
+
+This repository holds **source code and the engineering setup around it, and nothing else**. Reports, the proposal, weekly progress notes and the tooling that generates those documents live outside the repository, on the course Google Docs.
 
 Application source directories are **not created yet**, on purpose. The team has not agreed on a technology stack, and creating `frontend/` and `backend/` folders would quietly decide it.
 
@@ -97,8 +92,3 @@ Then read **[CONTRIBUTING.md](CONTRIBUTING.md)**. The three rules in short form:
 
 Not decided yet. The team will agree on it in week 39, and this section plus `.gitignore` and the CI workflow will be filled in at that point. The course brief allows any stack provided the choice is justified and the system can be reinstalled from the documentation without depending on personal accounts the lecturer cannot access.
 
----
-
-## Use of generative AI
-
-The course brief **requires explicit disclosure** of generative AI and third-party service use. The team records it in [`docs/report/ai-usage.md`](docs/report/ai-usage.md) as it happens, rather than reconstructing it at the last minute.

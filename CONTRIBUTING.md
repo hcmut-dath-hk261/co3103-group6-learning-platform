@@ -43,8 +43,6 @@ Nhóm có [`AGENTS.md`](AGENTS.md) quy định agent được và không đượ
 
 Claude Code tự đọc `CLAUDE.md` (đã trỏ sang `AGENTS.md`). Cursor, Copilot, Codex, Gemini CLI đọc thẳng `AGENTS.md`. Nếu bạn dùng công cụ khác, hãy chỉ nó đọc `AGENTS.md` khi bắt đầu phiên làm việc.
 
-Đề bài **bắt buộc khai báo minh bạch** việc dùng AI và dịch vụ bên thứ ba. Ghi vào [`docs/report/ai-usage.md`](docs/report/ai-usage.md) ngay khi phát sinh, đừng hồi tưởng vào phút chót.
-
 ---
 
 ## 4. Mô hình nhánh
@@ -69,7 +67,7 @@ Không dùng `develop` hay `release` (GitFlow). Với quy mô một học kỳ, 
 |---|---|---|
 | `feature/` | Thêm chức năng mới | `feature/12-course-enrollment` |
 | `fix/` | Sửa lỗi | `fix/34-duplicate-progress-row` |
-| `docs/` | Viết báo cáo, tài liệu, diagram | `docs/7-interim-report` |
+| `docs/` | Tài liệu kỹ thuật trong repo: README, hướng dẫn cài đặt, hợp đồng API | `docs/7-api-contract` |
 | `chore/` | Cấu hình, CI, dọn dẹp, không đụng logic | `chore/3-setup-ci` |
 | `exp/` | Thử nghiệm phần nâng cao, **không bao giờ merge vào `main`** | `exp/tfidf-vs-popularity` |
 
@@ -77,7 +75,7 @@ Nhánh đặt tên theo **số issue**, không theo tên người. Issue mô t�
 
 ### Riêng về `exp/`
 
-Phần nâng cao (hướng 2, gợi ý lộ trình học cá nhân hoá) bắt buộc phải so với một baseline, nên sẽ có notebook, thử nghiệm tham số và những hướng đi vào ngõ cụt. Cho chúng một chỗ có tên rõ ràng: code thử nghiệm sống và chết trên nhánh `exp/`, còn **kết quả đo được thì viết vào `docs/advanced/`** rồi mở PR bình thường. Đừng để code thử nghiệm lẫn vào `main`, cũng đừng để kết quả đo biến mất cùng cái nhánh bị xoá.
+Phần nâng cao (hướng 2, gợi ý lộ trình học cá nhân hoá) bắt buộc phải so với một baseline, nên sẽ có notebook, thử nghiệm tham số và những hướng đi vào ngõ cụt. Cho chúng một chỗ có tên rõ ràng: code thử nghiệm sống và chết trên nhánh `exp/`, còn **kết quả đo được thì chép vào mô tả PR hoặc issue** trước khi xoá nhánh. Đừng để code thử nghiệm lẫn vào `main`, cũng đừng để kết quả đo biến mất cùng cái nhánh bị xoá.
 
 ---
 
