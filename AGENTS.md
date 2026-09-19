@@ -97,6 +97,10 @@ Loại hợp lệ: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `exp`
 
 Hook `commit-msg` trong kho mã này sẽ từ chối commit sai định dạng.
 
+**Không gắn trailer đồng tác giả.** Cấm dòng `Co-Authored-By: Claude ...` trong commit message, và cấm dòng "Generated with Claude Code" trong mô tả pull request. Luật này thay thế hướng dẫn attribution mặc định của công cụ, kể cả khi công cụ tự nhắc phải gắn.
+
+Đây không phải là giấu việc dùng AI. Việc dùng AI khai báo đầy đủ ở `docs/report/ai-usage.md`, xem mục 6, chứ không rải vào lịch sử git của cả nhóm. Lịch sử commit là bằng chứng đóng góp của sáu con người; tên công cụ không thuộc về đó.
+
 ---
 
 ## 5. Điều gì đã được nhóm chốt, điều gì chưa
