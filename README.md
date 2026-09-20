@@ -29,14 +29,14 @@ A component only counts as advanced when it is integrated into the main user flo
 
 Roles are deliberately left blank. The team has not assigned them yet, and no member's name goes against a task until the team says so.
 
-| # | Name | Student ID | GitHub | Responsibility |
+| # | Name | Student ID |Role| Responsibility |
 |---|---|---|---|---|
-| 1 | Đặng Hồng Phúc | 2450032 | @ |  |
-| 2 | Trần Lê Tuấn Khải | 2452517 | @ |  |
-| 3 | Nguyễn Đăng Khoa | 2452543 | @ |  |
-| 4 | Nguyễn Đình Đăng Khoa | 2411630 | @DangKhoa0809 |  |
-| 5 | Phạm Vũ Khôi Nguyên | 2412372 | @ |  |
-| 6 | Trần Bảo Ngọc | 2452838 | @ |  |
+| 1 | Đặng Hồng Phúc | 2450032 |  |  |
+| 2 | Trần Lê Tuấn Khải | 2452517 |  |  |
+| 3 | Nguyễn Đăng Khoa | 2452543 |  |  |
+| 4 | Nguyễn Đình Đăng Khoa | 2411630 | |  |
+| 5 | Phạm Vũ Khôi Nguyên | 2412372 |  |  |
+| 6 | Trần Bảo Ngọc | 2452838 |  |  |
 
 ---
 
