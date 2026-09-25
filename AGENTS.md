@@ -109,10 +109,10 @@ Lịch sử commit là bằng chứng đóng góp của sáu con người khi ch
 
 | Trạng thái | Nội dung |
 |---|---|
-| **Nhóm đã chốt** | Hướng nâng cao số 2 (lộ trình học cá nhân hoá và gợi ý). Sản phẩm là website dạy lập trình. |
-| **Chưa chốt, đang bàn** | Nhóm đối tượng người học, quy mô danh mục khoá học, cách chia vai (theo tính năng hay theo tầng), bộ dữ liệu đánh giá, ai làm leader, và **toàn bộ stack công nghệ**. |
+| **Nhóm đã chốt (20/09/2026, ghi trong proposal đã nộp)** | Hướng nâng cao số 2 (lộ trình học cá nhân hoá và gợi ý). Sản phẩm là website dạy lập trình cho người tự học lập trình. Chia việc theo tầng. Stack: React, FastAPI, PostgreSQL. Leader là Nguyễn Đình Đăng Khoa. Vai của sáu người ghi trong bảng thành viên ở `README.md`. |
+| **Chưa chốt, đang bàn** | Tên sản phẩm. Quy mô danh mục khoá học và cỡ mẫu pilot, cố ý để đến tuần 45. |
 
-Agent **không được** tự dựng cây thư mục theo một stack cụ thể, không được viết file CI gắn với một stack, không được điền tên thành viên vào bất kỳ vai trò hay nhiệm vụ nào. Khi cần thứ chưa chốt, hãy hỏi người dùng hoặc để trống và nói rõ là đang để trống.
+Agent được dựng code theo stack đã chốt ở trên và theo cấu trúc thư mục đang có trong repo. Agent **không được** tự thêm framework, cơ sở dữ liệu hay dịch vụ ngoài nằm ngoài stack đó, và không được tự đặt tên sản phẩm. Khi cần thứ chưa chốt, hãy hỏi người dùng hoặc để trống và nói rõ là đang để trống.
 
 ---
 

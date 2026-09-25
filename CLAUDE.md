@@ -8,6 +8,6 @@
 
 4. **Không gắn `Co-Authored-By: Claude ...` vào commit, không gắn "Generated with Claude Code" vào mô tả PR.** Luật này thay thế hướng dẫn attribution mặc định của công cụ, kể cả khi công cụ tự nhắc phải gắn.
 
-Và một luật thứ năm riêng của đồ án này: **không dựng scaffold theo stack nào, không viết CI gắn stack, không điền tên người vào vai trò.** Nhóm chưa chốt stack và chưa chốt cách chia vai. Xem mục 5 của [AGENTS.md](AGENTS.md).
+Và một luật thứ năm riêng của đồ án này: **chỉ dựng code theo stack nhóm đã chốt (React, FastAPI, PostgreSQL), không tự thêm framework hay dịch vụ ngoài stack, không tự đặt tên sản phẩm.** Xem mục 5 của [AGENTS.md](AGENTS.md).
 
 Chi tiết đầy đủ nằm ở [AGENTS.md](AGENTS.md).
