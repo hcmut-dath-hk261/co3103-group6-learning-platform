@@ -3,11 +3,9 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app import models  # noqa: F401  (nạp mọi model vào Base.metadata)
 from app.config import settings
 from app.db import Base
-
-# Import model ở đây khi có, để autogenerate thấy được bảng:
-# from app import models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
