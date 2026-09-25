@@ -31,6 +31,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run alembic upgrade head
+      # Báo lỗi nếu ai sửa model mà quên sinh migration.
+      - run: uv run alembic check
       - run: uv run pytest -q -rs
 
   frontend:
