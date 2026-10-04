@@ -53,6 +53,83 @@ Late submissions lose 20% of that item's marks per day. A corrupt file, a link w
 
 ---
 
+## Roadmap
+
+This roadmap turns the five phases of the submitted proposal and the weekly plan in section 9 of the course brief into dates, checkpoints and deliverables for each area. It was drafted by the lead on 04/10/2026 and is to be confirmed at the team meeting in week 41. Tasks live in GitHub issues under the milestones `Interim report` and `Final + Demo`. The roadmap changes only when a phase, a date or an owner changes, and every such change goes through a pull request, so the history shows when and why the plan moved. The lead updates the status column every Sunday together with the weekly progress log.
+
+**Status on Sunday 04/10/2026, end of week 40.** Phase 1 is three days behind. The scaffold, CI and Docker setup are merged and staging runs at http://dath261-group6.indonesiacentral.cloudapp.azure.com, but the data model, the API conventions, the endpoint lists, the wireframes and the topic taxonomy are still open. They are due Wednesday 07/10 and tracked in [#21](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/21), so that every area starts Phase 2 unblocked on Thursday 08/10.
+
+### Phases
+
+| Phase | When | Outcome | Done when | Status |
+|---|---|---|---|---|
+| 1. Foundation | Weeks 39 to 40, 21/09 to 04/10, catch up to 07/10 | Requirements settled; repository, CI, Docker and staging running; data model and API contract agreed; wireframes for the three roles; topic taxonomy drafted | The data model is frozen and merged, the API conventions and both endpoint lists are merged, the wireframes are linked from [#10](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/10) and [#11](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/11), the taxonomy files are merged, and every member has run the project locally | Late, catch up due 07/10 |
+| 2. Core build | Weeks 41 to 43, 05/10 to 25/10 | Core features implemented and integrated; first recommender prototype scoring seeded courses | On staging a learner registers with a goal, enrolls, completes a lesson, takes a graded quiz and sees three recommended courses with a reason; an instructor publishes a course with a topic tagged quiz; the API refuses a suspended account; one automated end to end test covers the learner flow | Week 41 issues open, [#14](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/14) to [#20](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/20) |
+| 3. Interim | Week 44, 26/10 to 01/11 | Integrated build verified and interim report submitted. No new features: each member fixes integration defects in their area and writes their part of the report | The interim build is tagged on `main` and running on staging, the lecturer has read access to the repository, and the report of at most 10 pages is emailed before 23:59 on 01/11 | Not started |
+| 4. Complete and evaluate | Weeks 45 to 47, 02/11 to 22/11 | Core features and recommender completed, catalog seeded, simulation and classmate pilot run, then testing and defect repair | The feature freeze holds from 15/11, simulation and pilot results exist against both baselines, and the functional, security, usability and performance test report shows no open critical defect | Not started |
+| 5. Ship | Weeks 48 to 50, 23/11 to 13/12 | Deployment stabilized; evaluation, report, slides and demo script completed; rehearsal; final submission | Every item of the final handover package in section 8.4 of the brief is in place before 23:59 on 13/12, including trial accounts for each role, seed data, the API specification, the install guide and test evidence | Not started |
+
+### Checkpoints
+
+| Date | Checkpoint | Issues |
+|---|---|---|
+| Mon 05/10 | Shared API conventions merged | [#7](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/7) |
+| Tue 06/10 | Every member runs the project locally; topic taxonomy and goals merged; owners answer the data model questions in [PR #5](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/pull/5) | [#6](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/6), [#12](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/12), [#4](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/4) |
+| Wed 07/10 | Phase 1 done: data model frozen, endpoint lists merged, wireframes linked, staging rebuild steps committed | [#4](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/4), [#8](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/8) to [#11](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/11), [#13](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/13) |
+| Sun 11/10 | First implementation merged in every area, first seed with trial accounts; issues for weeks 42 and 43 opened | [#14](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/14) to [#20](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/20) |
+| Sun 18/10 | The learning flow works through the API: enroll, complete a lesson, take a quiz, mastery updated | Opened 11/10 |
+| Sun 25/10 | Phase 2 done: the acceptance flow runs on staging | Opened 11/10 |
+| Sun 01/11 | Interim report submitted before 23:59 | Milestone Interim report |
+| Sun 08/11 | Recommender target values, catalog size and pilot size fixed; staging resized to 4 GB and served over HTTPS | Opened in week 44 |
+| Sun 15/11 | Feature freeze; catalog fully seeded; simulation run and classmate pilot held | Opened in week 44 |
+| Sun 22/11 | Testing finished, test report written, critical defects repaired | Opened in week 44 |
+| Sun 29/11 | Evaluation results final; report, slides and demo script drafted | Opened in week 47 |
+| Sun 06/12 | Full demo rehearsal; demo package complete | Opened in week 47 |
+| Sun 13/12 | Final report and demo package before 23:59 | Milestone Final + Demo |
+
+### What each area delivers
+
+Phase 1 work per area is listed in [#21](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/21). The table below gives what each area should have merged by the end of each later phase. Weeks 42 and 43 are broken into issues at the end of week 41.
+
+| Area and owner | Weeks 41 to 43 | Weeks 45 to 47 | Weeks 48 to 50 |
+|---|---|---|---|
+| 1. Lead, platform and data: Nguyễn Đình Đăng Khoa | Registration, login and role checks on every route, suspension refused by the API, audit log, first seed with trial accounts and tagged courses, end to end test of the learner flow, staging redeployed after each merge | Catalog seeded from a template, simulated learners and the metric harness, classmate pilot, HTTPS and backup, test plan and test evidence | Stable deployment, trial accounts for each role, install and reproduction guide, final report assembled, demo package |
+| 2. Frontend, learner: Nguyễn Đăng Khoa | Learner shell, registration with a goal and login, catalog and course detail, enrollment, lesson player with completion and resume, quiz taking with results, first dashboard with the recommendation panel | Results by topic and weakest topics, the explanation shown with each recommendation, recommendations at course completion, notifications, phone width layout and keyboard access | Usability fixes from testing and the pilot, English demo data on every learner screen |
+| 3. Frontend, instructor and admin: Đặng Hồng Phúc | Shared components, instructor and administrator shell, course authoring with chapters, lessons and two material types, publish and unpublish, quiz authoring with topic tags, user list with suspension | Grading of file submissions with feedback, user and course management, reporting views for enrollment, completion and results, audit log and content report screens | Usability fixes from testing, English demo data on every instructor and administrator screen |
+| 4. Backend, courses and enrollment: Phạm Vũ Khôi Nguyên | Catalog with search, filter and pagination, course detail with prerequisite topics, authoring API for chapters, lessons and materials, publishing, enrollment, completion, progress and resume, lists of courses in progress and finished | Material upload through the storage module, enrollment and completion figures for reporting, automated tests for the enrollment and progress rules | Defect repair, final API specification for this area |
+| 5. Backend, assessment and interaction: Trần Lê Tuấn Khải | Quizzes with topic tagged questions and deadlines, automatic grading that updates topic mastery in the same transaction, attempt history, question threads per lesson | File submissions with instructor grading and feedback, notifications for new content, deadlines and results, content reports, result figures for reporting, automated tests for grading | Defect repair, final API specification for this area |
+| 6. Recommender: Trần Bảo Ngọc | Recommender module, mastery formula, candidate generation and ranking on seeded courses, explanation text, both baselines, recommendation API that logs every recommendation | Recommendation from the stated goal alone for new learners, target values fixed with the lead in week 45, simulation and pilot analysis against both baselines | Evaluation results and figures, the advanced component sections of the report and slides |
+
+### Dependencies
+
+The critical path runs from the topic taxonomy through the seed and quiz grading to the recommender, because personalized recommendations need graded answers on topic tagged questions. Frontend work does not wait for the API: it starts against mock data shaped by the endpoint lists and switches to the real API when it is merged.
+
+| Work | Waits for | Due |
+|---|---|---|
+| All backend implementation | Data model frozen, [#4](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/4) | 07/10 |
+| Endpoint lists, [#8](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/8) and [#9](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/9) | API conventions, [#7](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/7) | 05/10 |
+| Frontend shells, [#16](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/16) and [#17](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/17) | Wireframes, [#10](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/10) and [#11](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/11) | 07/10 |
+| Seed [#15](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/15) and recommender [#20](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/20) | Topic taxonomy and goals, [#12](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/12) | 06/10 |
+| Personalized recommendations | Quiz grading that updates topic mastery, [#19](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/19) | 11/10 |
+| Testing in week 47 | Feature freeze | 15/11 |
+| Evaluation results | Simulation and pilot data | 15/11 |
+
+### Open decisions with a date
+
+| Decision | Decide by | Who |
+|---|---|---|
+| Product name | 25/10, so that the interim build and report carry it | Whole team |
+| Catalog size and pilot size | 08/11, week 45, as the proposal states | Lead and recommender owner |
+| Recommender target values | 08/11, week 45, as the proposal states | Recommender owner with the lead |
+
+### Changes from the proposal plan
+
+| Changed on | Change | Reason |
+|---|---|---|
+| 04/10/2026 | End of Phase 1 and the data model freeze moved from 04/10 to 07/10 | The week 40 targets were not met; see the week 40 entry of the weekly progress log |
+
+---
+
 ## Repository layout
 
 ```
