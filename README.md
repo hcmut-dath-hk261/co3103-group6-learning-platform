@@ -55,7 +55,7 @@ Late submissions lose 20% of that item's marks per day. A corrupt file, a link w
 
 ## Roadmap
 
-This roadmap turns the five phases of the submitted proposal and the weekly plan in section 9 of the course brief into dates, checkpoints and deliverables for each area. It was drafted by the lead on 04/10/2026 and is to be confirmed at the team meeting in week 41. Tasks live in GitHub issues under the milestones `Interim report` and `Final + Demo`. This section changes only when a phase, a date or an owner changes, and every such change goes through a pull request, so the history shows when and why the plan moved. The lead updates the status column every Sunday together with the weekly progress log.
+This roadmap turns the five phases of the submitted proposal and the weekly plan in section 9 of the course brief into dates, checkpoints and deliverables for each area. It was drafted by the lead on 04/10/2026 and is to be confirmed at the team meeting in week 41. Tasks live in GitHub issues under the milestones `Interim report` and `Final + Demo`. The roadmap changes only when a phase, a date or an owner changes, and every such change goes through a pull request, so the history shows when and why the plan moved. The lead updates the status column every Sunday together with the weekly progress log.
 
 **Status on Sunday 04/10/2026, end of week 40.** Phase 1 is three days behind. The scaffold, CI and Docker setup are merged and staging runs at http://dath261-group6.indonesiacentral.cloudapp.azure.com, but the data model, the API conventions, the endpoint lists, the wireframes and the topic taxonomy are still open. They are due Wednesday 07/10 and tracked in [#21](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/21), so that every area starts Phase 2 unblocked on Thursday 08/10.
 
@@ -124,7 +124,7 @@ The critical path runs from the topic taxonomy through the seed and quiz grading
 
 ### Changes from the proposal plan
 
-| Date | Change | Reason |
+| Changed on | Change | Reason |
 |---|---|---|
 | 04/10/2026 | End of Phase 1 and the data model freeze moved from 04/10 to 07/10 | The week 40 targets were not met; see the week 40 entry of the weekly progress log |
 
