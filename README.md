@@ -27,16 +27,16 @@ A component only counts as advanced when it is integrated into the main user flo
 
 ## Team, Group 6, class CC03
 
-Roles are deliberately left blank. The team has not assigned them yet, and no member's name goes against a task until the team says so.
+Work is split by layer. Roles were agreed by the team on 20 September 2026 and match the submitted proposal.
 
-| # | Name | Student ID |Role| Responsibility |
+| # | Name | Student ID | Role | Responsibility |
 |---|---|---|---|---|
-| 1 | Đặng Hồng Phúc | 2450032 |  |  |
-| 2 | Trần Lê Tuấn Khải | 2452517 |  |  |
-| 3 | Nguyễn Đăng Khoa | 2452543 |  |  |
-| 4 | Nguyễn Đình Đăng Khoa | 2411630 | |  |
-| 5 | Phạm Vũ Khôi Nguyên | 2412372 |  |  |
-| 6 | Trần Bảo Ngọc | 2452838 |  |  |
+| 1 | Nguyễn Đình Đăng Khoa | 2411630 | Team leader | Platform and data: repository, Docker, CI, data model, deployment |
+| 2 | Nguyễn Đăng Khoa | 2452543 | Frontend | Learner interface |
+| 3 | Đặng Hồng Phúc | 2450032 | Frontend | Instructor and admin interfaces |
+| 4 | Phạm Vũ Khôi Nguyên | 2412372 | Backend | Courses and enrollment |
+| 5 | Trần Lê Tuấn Khải | 2452517 | Backend | Assessment and interaction |
+| 6 | Trần Bảo Ngọc | 2452838 | Advanced component | Recommender |
 
 ---
 
@@ -57,16 +57,17 @@ Late submissions lose 20% of that item's marks per day. A corrupt file, a link w
 
 ```
 .
+├── backend/            FastAPI app, SQLAlchemy models, Alembic migrations, pytest
+├── frontend/           React + TypeScript (Vite), Vitest
+├── docker-compose.yml  PostgreSQL, backend and frontend in one command
+├── .github/            CI workflow, pull request and issue templates
 ├── .githooks/          Client-side git guards, enabled by scripts/setup.sh
-├── .github/            Pull request and issue templates
 ├── scripts/setup.sh    Run once after cloning
 ├── AGENTS.md           Rules for AI agents (Claude Code, Cursor, Copilot and others)
 └── CONTRIBUTING.md     Team workflow. Read this before your first commit.
 ```
 
 This repository holds **source code and the engineering setup around it, and nothing else**. Reports, the proposal, weekly progress notes and the tooling that generates those documents live outside the repository, on the course Google Docs.
-
-Application source directories are **not created yet**, on purpose. The team has not agreed on a technology stack, and creating `frontend/` and `backend/` folders would quietly decide it.
 
 ---
 
@@ -80,6 +81,52 @@ sh scripts/setup.sh        # REQUIRED, enables the team git hooks
 
 Do not skip `setup.sh`. It enables two guards that run on your own machine: a block on pushing directly to `main`, and a check that rejects commit messages which do not follow Conventional Commits. A private repository on a GitHub Free organization has no server-side branch protection, so these hooks are the team's real protection.
 
+### Run the whole system
+
+Requires Docker Desktop.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open http://localhost:8080. The page calls `/api/health` and shows whether the API reaches PostgreSQL. The API alone is at http://localhost:8000/docs. Database migrations run automatically when the backend starts.
+
+### Work on one side with hot reload
+
+Keep the database and the API in Docker and run the side you are working on directly.
+
+Backend, requires [uv](https://docs.astral.sh/uv/):
+
+```bash
+docker compose up -d db
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload
+```
+
+Frontend, requires Node.js 22:
+
+```bash
+docker compose up -d db backend
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite dev server forwards `/api` to `http://localhost:8000`.
+
+### Checks CI runs on every pull request
+
+| Side | Commands |
+|---|---|
+| Backend | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` |
+| Frontend | `npm run lint`, `npm test`, `npm run build` |
+| Whole system | `docker compose up --build`, then `GET /api/health` through nginx |
+
+Run the ones for your side before pushing.
+
 Then read **[CONTRIBUTING.md](CONTRIBUTING.md)**. The three rules in short form:
 
 1. Never push directly to `main`.
@@ -90,5 +137,13 @@ Then read **[CONTRIBUTING.md](CONTRIBUTING.md)**. The three rules in short form:
 
 ## Technology stack
 
-Not decided yet. The team will agree on it in week 39, and this section plus `.gitignore` and the CI workflow will be filled in at that point. The course brief allows any stack provided the choice is justified and the system can be reinstalled from the documentation without depending on personal accounts the lecturer cannot access.
+Agreed by the team on 20 September 2026.
 
+| Layer | Choice | Why |
+|---|---|---|
+| Frontend | React with TypeScript, built by Vite | The three role interfaces share most of their components |
+| Backend | FastAPI on Python 3.12 | The API and the recommender live in one language, removing an integration boundary on the riskiest part of the project |
+| Database | PostgreSQL 17, SQLAlchemy 2, Alembic | Strongly relational data, and the evaluation queries enrollments and attempts directly |
+| Packaging | Docker Compose, nginx in front of the built frontend | The system reinstalls from this repository alone |
+
+No external AI service is used.

@@ -40,7 +40,7 @@ design-dictionary.html
 # ghi chú kiến trúc), xoá dòng /docs/ bên dưới rồi commit lại.
 /docs/
 
-# ── Artifact biên dịch (bổ sung khi nhóm chốt stack) ─
+# ── Artifact biên dịch và môi trường cục bộ ────
 build/
 dist/
 out/
@@ -48,6 +48,9 @@ target/
 node_modules/
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
 
 # ── Cấu hình cục bộ của Claude Code (cá nhân, không commit) ─
 .claude/settings.local.json
