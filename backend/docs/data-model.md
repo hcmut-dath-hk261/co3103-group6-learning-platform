@@ -1,6 +1,6 @@
 # Data model
 
-Status: **draft for team review, week 39**. The proposal commits to freezing the data model at the end of week 40. Until then anything here can change; after that, changes go through a new Alembic migration and a pull request that the affected owners approve.
+Status: **draft for team review, week 40**. The proposal set the freeze for the end of week 40; it has slipped to **Wednesday 07/10/2026** because the open questions below were still unanswered on 04/10. Until the freeze anything here can change; after it, changes go through a new Alembic migration and a pull request that the affected owners approve.
 
 The source of truth is the code: SQLAlchemy models in [`app/models/`](../app/models/) and the migration in [`alembic/versions/`](../alembic/versions/). This page explains the shape and the decisions behind it. If the two disagree, the code wins and this page is out of date.
 
@@ -98,13 +98,15 @@ How the recommender reads these tables:
 
 ## Open questions for the team
 
-| Question | Who decides |
-|---|---|
-| Do courses need prerequisite **courses** as well as prerequisite **topics**? The proposal only says topics. | Backend courses, recommender |
-| Should an instructor be able to co-own a course with another instructor? The model allows one `instructor_id`. | Frontend instructor, backend courses |
-| Where are uploaded files stored: local disk in the container, or an object store? `attempts.file_key` works with either. | Lead |
-| Is `topic_mastery` updated synchronously after grading, or by the nightly job the proposal mentions? | Recommender, backend assessment |
-| Is a topic hierarchy needed, for example `python.loops` under `python`? The model has flat topics. | Recommender |
+Each question now carries a proposed answer so that the owners only have to agree or change it. The owners named in the last column reply in this pull request by **Tuesday 06/10/2026**; a question with no reply by then is frozen with the proposed answer. Only the file storage question is the lead's to decide, and it is decided below.
+
+| Question | Proposed answer | Why | Who decides | Status |
+|---|---|---|---|---|
+| Do courses need prerequisite **courses** as well as prerequisite **topics**? | Topics only. The course page can still list the courses that teach each prerequisite topic, found through `course_topics`. | One mechanism for both the course page and the recommender, and the proposal only promises topics. | Backend courses, recommender | Proposed |
+| Should an instructor be able to co-own a course with another instructor? | No, one `instructor_id` per course. An administrator can reassign a course to another instructor. | The brief does not ask for co-teaching, and shared ownership multiplies the permission checks on every authoring route. | Frontend instructor, backend courses | Proposed |
+| Where are uploaded files stored? | Behind a small storage module that the API calls with a `file_key`. The default backend writes to a Docker volume on the server's disk. If staging ends up on a host without a persistent disk, the same module stores the bytes in PostgreSQL instead. | No external service either way, and `attempts.file_key` already fits both. | Lead | Decided 04/10, final once the staging host is chosen |
+| Is `topic_mastery` updated synchronously after grading, or by the nightly job? | Synchronously, in the same transaction that grades a quiz attempt. The nightly job keeps only the work the proposal gives it: course topic vectors and the popularity baseline. | The acceptance criteria require a learner to take a graded quiz and then see a recommendation in one sitting, and the update touches only a few rows per attempt. | Recommender, backend assessment | Proposed |
+| Is a topic hierarchy needed, for example `python.loops` under `python`? | No, flat topics for the MVP. A dotted slug such as `python.loops` keeps related topics readable, and a nullable `parent_id` can be added by a later migration if ranking needs it. | Ranking compares topic overlap, which works on flat topics, and the taxonomy is not drafted yet. | Recommender | Proposed |
 
 ## Changing the model
 
