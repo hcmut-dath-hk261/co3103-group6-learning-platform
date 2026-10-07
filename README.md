@@ -119,7 +119,6 @@ The critical path runs from the topic taxonomy through the seed and quiz grading
 
 | Decision | Decide by | Who |
 |---|---|---|
-| Which six additions beyond the brief become optional, proposed in [#23](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/23) | 11/10, week 41 meeting | Whole team |
 | Product name | 25/10, so that the interim build and report carry it | Whole team |
 | Catalog size and pilot size | 08/11, week 45, as the proposal states | Lead and recommender owner |
 | Recommender target values | 08/11, week 45, as the proposal states | Recommender owner with the lead |
