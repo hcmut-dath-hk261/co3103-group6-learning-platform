@@ -170,8 +170,12 @@ Every list has a fixed default order that ends with `id`, so the same item never
 In code, declare one query model per list endpoint that extends `PageParams` and holds the filters too, then hand the statement to `paginate`. FastAPI splits a model into separate query parameters only when it is the route's only query parameter, which is why the filters live inside the model and not next to it. `list_users` in [`app/api/users.py`](../app/api/users.py) is the worked example:
 
 ```python
-@router.get("/admin/users", response_model=Page[UserOut], dependencies=[Depends(require_role(Role.ADMIN))])
-def list_users(session: Annotated[Session, Depends(get_session)], params: Annotated[UserListParams, Query()]) -> dict:
+@router.get(
+    "/admin/users", response_model=Page[UserOut], dependencies=[Depends(require_role(Role.ADMIN))]
+)
+def list_users(
+    session: Annotated[Session, Depends(get_session)], params: Annotated[UserListParams, Query()]
+) -> dict:
     stmt = select(User).order_by(User.id)
     ...
     return paginate(session, stmt, params)
