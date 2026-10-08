@@ -1,0 +1,44 @@
+goal_slug,goal_name,topic_slug,target_mastery
+python-basics,Learn Python from scratch,python.variables,0.7
+python-basics,Learn Python from scratch,python.types,0.7
+python-basics,Learn Python from scratch,python.operators,0.7
+python-basics,Learn Python from scratch,python.input_output,0.7
+python-basics,Learn Python from scratch,python.conditionals,0.7
+python-basics,Learn Python from scratch,python.loops,0.7
+python-basics,Learn Python from scratch,python.functions,0.7
+python-basics,Learn Python from scratch,python.strings,0.7
+python-basics,Learn Python from scratch,python.lists,0.7
+python-intermediate,Write real Python programs,python.dicts,0.7
+python-intermediate,Write real Python programs,python.comprehensions,0.7
+python-intermediate,Write real Python programs,python.files,0.7
+python-intermediate,Write real Python programs,python.exceptions,0.7
+python-intermediate,Write real Python programs,python.modules,0.7
+python-intermediate,Write real Python programs,python.oop,0.7
+python-intermediate,Write real Python programs,python.testing,0.6
+sql-fundamentals,Query data with SQL,sql.select,0.7
+sql-fundamentals,Query data with SQL,sql.sorting_limits,0.7
+sql-fundamentals,Query data with SQL,sql.aggregation,0.7
+sql-fundamentals,Query data with SQL,sql.joins,0.7
+sql-fundamentals,Query data with SQL,sql.dml,0.7
+sql-fundamentals,Query data with SQL,sql.subqueries,0.6
+sql-design,Design and tune a database,sql.ddl,0.7
+sql-design,Design and tune a database,sql.design,0.7
+sql-design,Design and tune a database,sql.indexes,0.6
+sql-design,Design and tune a database,sql.transactions,0.6
+sql-design,Design and tune a database,sql.python_access,0.6
+web-fastapi,Build APIs with FastAPI,python.functions,0.7
+web-fastapi,Build APIs with FastAPI,python.types,0.7
+web-fastapi,Build APIs with FastAPI,web.http,0.7
+web-fastapi,Build APIs with FastAPI,web.routing,0.7
+web-fastapi,Build APIs with FastAPI,web.rest_api,0.7
+web-fastapi,Build APIs with FastAPI,web.validation,0.7
+web-fastapi,Build APIs with FastAPI,web.fastapi,0.7
+web-fastapi,Build APIs with FastAPI,web.auth,0.6
+web-fastapi,Build APIs with FastAPI,web.api_testing,0.6
+web-flask-django,Build web apps with Flask or Django,python.oop,0.7
+web-flask-django,Build web apps with Flask or Django,web.http,0.7
+web-flask-django,Build web apps with Flask or Django,web.routing,0.7
+web-flask-django,Build web apps with Flask or Django,web.flask,0.7
+web-flask-django,Build web apps with Flask or Django,web.django,0.7
+web-flask-django,Build web apps with Flask or Django,web.orm,0.6
+web-flask-django,Build web apps with Flask or Django,web.auth,0.6
