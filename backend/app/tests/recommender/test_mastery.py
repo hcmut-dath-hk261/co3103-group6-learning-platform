@@ -8,11 +8,8 @@ def answers(topic: str, results: list[bool]) -> list[Answer]:
 
 
 def test_first_evidence_is_the_score():
-    result = update_topic_mastery(
-        {}, answers("python.loops", [True, True, False, True])
-    )
+    result = update_topic_mastery({}, answers("python.loops", [True, True, False, True]))
     assert result["python.loops"] == TopicMastery("python.loops", 0.75, 4)
-
 
 
 def test_update_blends_old_mastery_with_new_score():
