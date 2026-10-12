@@ -14,6 +14,7 @@ def test_first_evidence_is_the_score():
     assert result["python.loops"] == TopicMastery("python.loops", 0.75, 4)
 
 
+
 def test_update_blends_old_mastery_with_new_score():
     current = {"python.loops": TopicMastery("python.loops", 0.5, 4)}
     # n=4, k=4 -> alpha=0.5; score=1.0 -> 0.5*0.5 + 0.5*1.0 = 0.75
