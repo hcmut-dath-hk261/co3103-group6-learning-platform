@@ -30,24 +30,50 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `position` | integer | no | |
-| `kind` | `single_choice`, `multiple_choice` | no | |
+| `kind` | `QuestionKind` | no | Enum: `single_choice` or `multiple_choice` |
 | `prompt` | string | no | |
 | `points` | decimal | no | |
 | `options` | list of `OptionCreate` | no | |
 | `topic_ids` | list of integers | no | |
 
-`AttemptGradeIn`
+`OptionCreate`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `score` | decimal | no | |
-| `feedback` | string | yes | |
+| `position` | integer | no | |
+| `text` | string | no | |
+| `is_correct` | boolean | no | |
+
+`OptionOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | |
+| `position` | integer | no | |
+| `text` | string | no | |
+| `is_correct` | N/A | N/A | Removed for security. Learners cannot see the correct answer. |
+
+`QuestionOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | |
+| `assessment_id` | integer | no | |
+| `position` | integer | no | |
+| `kind` | `QuestionKind` | no | Enum: `single_choice` or `multiple_choice` |
+| `prompt` | string | no | |
+| `points` | decimal | no | |
+| `explanation` | string | no | |
+| `options` | list of `OptionOut` | no | Safe list without `is_correct` |
+| `topic_ids` | list of integers | no | |
 
 `AssessmentCreate`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `course_id` | integer | no | |
 | `chapter_id` | integer | yes | Null nghĩa là bài của cả khoá |
-| `kind` | `quiz` or `assignment` | no | |
+| `kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
 | `title` | string | no | |
 | `instructions` | string | no | |
 | `due_at` | time | yes | UTC |
@@ -55,12 +81,13 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `is_published` | boolean | no | |
 
 `AssessmentOut`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `id` | integer | no | |
 | `course_id` | integer | no | |
 | `chapter_id` | integer | yes | |
-| `kind` | `quiz` or `assignment` | no | |
+| `kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
 | `title` | string | no | |
 | `instructions` | string | no | |
 | `due_at` | time | yes | UTC |
@@ -69,33 +96,21 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `created_at` | time | no | UTC |
 | `updated_at` | time | no | UTC |
 
-`OptionCreate`
-| Field | Type | Null | Notes |
-|---|---|---|---|
-| `position` | integer | no | |
-| `text` | string | no | |
-| `is_correct` | boolean | no | |
+`AttemptGradeIn`
 
-`QuestionOut`
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `id` | integer | no | |
-| `assessment_id` | integer | no | |
-| `position` | integer | no | |
-| `kind` | `single_choice` or `multiple_choice` | no | |
-| `prompt` | string | no | |
-| `points` | decimal | no | |
-| `explanation` | string | no | |
-| `options` | list of `OptionOut` | no | Danh sách các lựa chọn |
-| `topic_ids` | list of integers | no | |
+| `score` | decimal | no | |
+| `feedback` | string | yes | |
 
 `AttemptOut`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `id` | integer | no | |
 | `assessment_id` | integer | no | |
 | `user_id` | integer | no | |
-| `status` | `in_progress`, `submitted`, `graded` | no | |
+| `status` | `AttemptStatus` | no | Enum: `in_progress`, `submitted`, `graded` |
 | `started_at` | time | no | UTC |
 | `submitted_at` | time | yes | UTC |
 | `score` | decimal | yes | |
@@ -106,12 +121,14 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `graded_at` | time | yes | UTC |
 
 `AttemptUpdate`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `file_key` | string | yes | Khoá lưu trữ file nếu là assignment |
 | `answer_ids` | list of integers | yes | Danh sách id của các `QuestionOption` học viên chọn (lưu nháp) |
 
 `ThreadCreate`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `lesson_id` | integer | no | |
@@ -119,6 +136,7 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `body` | string | no | |
 
 `ThreadOut`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `id` | integer | no | |
@@ -131,11 +149,12 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `updated_at` | time | no | UTC |
 
 `NotificationOut`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `id` | integer | no | |
 | `user_id` | integer | no | |
-| `kind` | `new_content`, `deadline`, `result`, `reply`, `report_resolved` | no | |
+| `kind` | `NotificationKind` | no | Enum: `new_content`, `deadline`, `result`, `reply`, `report_resolved` |
 | `title` | string | no | |
 | `body` | string | no | |
 | `link` | string | yes | |
@@ -143,21 +162,23 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `created_at` | time | no | UTC |
 
 `ContentReportCreate`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `target_type` | `thread`, `post`, `course`, `lesson` | no | |
+| `target_type` | `ReportTarget` | no | Enum: `thread`, `post`, `course`, `lesson` |
 | `target_id` | integer | no | |
 | `reason` | string | no | |
 
 `ContentReportOut`
+
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `id` | integer | no | |
 | `reporter_id` | integer | no | |
-| `target_type` | `thread`, `post`, `course`, `lesson` | no | |
+| `target_type` | `ReportTarget` | no | Enum: `thread`, `post`, `course`, `lesson` |
 | `target_id` | integer | no | |
 | `reason` | string | no | |
-| `status` | `open`, `dismissed`, `actioned` | no | |
+| `status` | `ReportStatus` | no | Enum: `open`, `dismissed`, `actioned` |
 | `resolved_by_id` | integer | yes | |
 | `resolved_at` | time | yes | UTC |
 | `created_at` | time | no | UTC |
