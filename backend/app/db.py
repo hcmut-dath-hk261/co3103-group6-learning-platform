@@ -5,7 +5,10 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+# Ép mọi kết nối về UTC, để API trả giờ giống nhau dù PostgreSQL chạy ở máy nào.
+engine = create_engine(
+    settings.database_url, pool_pre_ping=True, connect_args={"options": "-c timezone=UTC"}
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 

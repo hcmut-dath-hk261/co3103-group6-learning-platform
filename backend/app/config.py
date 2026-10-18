@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://app:app@localhost:5432/app"
+    # Cho phép token tạm "dev-<user_id>" khi đăng nhập thật (#14) chưa xong. Không bật trên staging.
+    dev_auth: bool = False
 
 
 settings = Settings()
