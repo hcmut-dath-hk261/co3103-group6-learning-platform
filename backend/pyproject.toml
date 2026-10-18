@@ -32,3 +32,7 @@ testpaths = ["tests"]
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
 known-third-party = ["alembic"]
+
+[tool.ruff.lint.per-file-ignores]
+# Migration do Alembic sinh ra, dòng dài là bình thường.
+"alembic/versions/*" = ["E501"]
