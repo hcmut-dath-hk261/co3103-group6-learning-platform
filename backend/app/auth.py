@@ -1,8 +1,7 @@
 """Xác định ai đang gọi API và họ được làm gì.
 
-Bản tạm cho tuần 41: token có dạng "dev-<user_id>" và chỉ được nhận khi DEV_AUTH=true. Khi đăng
-nhập thật (#14) xong, chỉ phần đọc token trong get_current_user đổi; route nào đang dùng
-CurrentUser hay require_role giữ nguyên.
+Token là JWT mà /api/auth/login và /api/auth/register trả về. Token tạm "dev-<user_id>" vẫn được
+nhận khi DEV_AUTH=true, để thử route bằng vai trò giảng viên hay quản trị khi chưa có seed (#15).
 """
 
 from collections.abc import Callable
@@ -16,11 +15,12 @@ from app.config import settings
 from app.db import get_session
 from app.errors import ApiError
 from app.models.users import AccountStatus, Role, User
+from app.security import user_id_from_access_token
 
 DEV_TOKEN_PREFIX = "dev-"
 
 # auto_error=False để thiếu token cũng ra lỗi đúng định dạng chung, không phải lỗi mặc định.
-_bearer = HTTPBearer(auto_error=False, description="Tạm thời dùng token dev-<user_id>")
+_bearer = HTTPBearer(auto_error=False, description="access_token từ /api/auth/login")
 
 
 def _unauthorized(code: str, message: str) -> ApiError:
@@ -30,10 +30,15 @@ def _unauthorized(code: str, message: str) -> ApiError:
 
 
 def _user_id_from_token(token: str) -> int:
+    if not token.startswith(DEV_TOKEN_PREFIX):
+        user_id = user_id_from_access_token(token)
+        if user_id is None:
+            raise _unauthorized("invalid_token", "Token is invalid or expired, sign in again")
+        return user_id
     if not settings.dev_auth:
         raise _unauthorized("invalid_token", "Dev tokens are disabled, set DEV_AUTH=true")
     raw_id = token.removeprefix(DEV_TOKEN_PREFIX)
-    if raw_id == token or not raw_id.isdigit():
+    if not raw_id.isdigit():
         raise _unauthorized("invalid_token", "Expected a token of the form dev-<user_id>")
     return int(raw_id)
 
