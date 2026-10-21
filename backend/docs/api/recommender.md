@@ -8,7 +8,7 @@ Owner: recommender. Written to the rules in [`../api-conventions.md`](../api-con
 |---|---|---|---|---|---|
 | `GET` | `/api/goals` | `public` | Nothing | 200 list of `GoalOut`, ordered by `id` | None |
 
-The list is not paginated, see section 8 of the conventions: the team seeds the goals and learners never add to them, so it stays at a handful of items. Until the seed in #15 runs, the `goals` table is empty and the answer is `[]`, on staging too.
+The list is not paginated, see section 8 of the conventions: the team seeds the goals and learners never add to them, so it stays at a handful of items. Until `python -m app.seed` runs, the `goals` table is empty and the answer is `[]`, on staging too; see [seed.md](../seed.md).
 
 Example answer:
 
