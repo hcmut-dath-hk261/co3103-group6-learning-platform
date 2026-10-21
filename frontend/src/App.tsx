@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError, fetchHealth, type Health } from './api'
+import { ApiError, fetchGoals, fetchHealth, type Goal, type Health } from './api'
 import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
-import { goals } from './goals'
 
 function HomePage() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -81,15 +80,34 @@ function RegisterPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [goalId, setGoalId] = useState<number | null>(null)
+  const [goals, setGoals] = useState<Goal[]>([])
+  const [goalsLoading, setGoalsLoading] = useState(true)
+  const [goalsError, setGoalsError] = useState('')
+  const [goalListOpen, setGoalListOpen] = useState(false)
   const [termsAccepted, setTermsAccepted] = useState(true)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  async function loadGoals() {
+    setGoalsLoading(true)
+    setGoalsError('')
+    try {
+      setGoals(await fetchGoals())
+    } catch (cause) {
+      setGoalsError(cause instanceof ApiError ? cause.message : 'Could not load learning goals. Please try again.')
+    } finally {
+      setGoalsLoading(false)
+    }
+  }
+
+  useEffect(() => { void loadGoals() }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setSubmitting(true)
     try {
+      if (goalId === null) return
       await signUp({ full_name: name, email, password, goal_id: goalId })
       navigate('/dashboard')
     } catch (cause) {
@@ -125,16 +143,21 @@ function RegisterPage() {
             <fieldset className="goal-fieldset">
               <legend>What do you want to achieve?</legend>
               <p className="field-hint">Choose one programming goal.</p>
-              <div className="goal-grid">
-                {goals.map((goal) => {
-                  const checked = goalId === goal.id
-                  return (
-                    <label className={`goal-option${checked ? ' is-selected' : ''}`} key={goal.id}>
-                      <input type="radio" name="goal_id" value={goal.id} checked={checked} onChange={() => setGoalId(goal.id)} />
-                      <span className="goal-copy"><strong>{goal.name}</strong><small>{goal.description}</small></span>
+              <div className="goal-picker">
+                <button className="goal-picker-trigger" type="button" aria-expanded={goalListOpen} aria-controls="goal-options" disabled={goalsLoading || goals.length === 0} onClick={() => setGoalListOpen((open) => !open)}>
+                  <span>{goalsLoading ? 'Loading goals…' : goals.find((goal) => goal.id === goalId)?.title ?? 'Select one learning goal'}</span>
+                  <span aria-hidden="true" className={`goal-picker-chevron${goalListOpen ? ' is-open' : ''}`}>⌄</span>
+                </button>
+                {goalListOpen && <div className="goal-options" id="goal-options" role="radiogroup" aria-label="Programming goals">
+                  {goals.map((goal) => (
+                    <label className={`goal-option${goalId === goal.id ? ' is-selected' : ''}`} key={goal.id}>
+                      <input type="radio" name="goal_id" value={goal.id} checked={goalId === goal.id} onChange={() => { setGoalId(goal.id); setGoalListOpen(false) }} />
+                      <span className="goal-copy"><strong>{goal.title}</strong>{goal.description && <small>{goal.description}</small>}</span>
                     </label>
-                  )
-                })}
+                  ))}
+                </div>}
+                {goalsError && <p className="form-error" role="alert">{goalsError} <button type="button" className="inline-retry" onClick={() => void loadGoals()}>Retry</button></p>}
+                {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet.</p>}
               </div>
             </fieldset>
 
@@ -176,7 +199,9 @@ function LearnerLayout({ children }: { children: ReactNode }) {
 
 function DashboardPage() {
   const { user } = useAuth()
-  const selectedGoal = goals.find((goal) => goal.id === user?.goal_id)?.name
+  const [goals, setGoals] = useState<Goal[]>([])
+  useEffect(() => { fetchGoals().then(setGoals).catch(() => undefined) }, [])
+  const selectedGoal = goals.find((goal) => goal.id === user?.goal_id)?.title
   return (
     <LearnerLayout>
       <section className="dashboard-card">

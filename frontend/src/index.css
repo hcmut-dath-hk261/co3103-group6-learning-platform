@@ -80,13 +80,20 @@ a:hover { text-decoration: underline; }
 .goal-fieldset { margin-top: 5px; }
 .goal-fieldset legend { margin-bottom: 9px; color: #30394a; font-size: .95rem; }
 .goal-fieldset > .field-hint { margin-bottom: 10px; font-size: .76rem; }
-.goal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.register-form .goal-option { min-height: 62px; display: flex; align-items: center; gap: 10px; padding: 9px; border-color: #ccd4e0; border-radius: 7px; }
+.goal-picker { position: relative; }
+.goal-picker-trigger { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 11px; border: 1px solid #cdd5e2; border-radius: 8px; color: #30394a; background: #fff; text-align: left; cursor: pointer; }
+.goal-picker-trigger:focus-visible { outline: 3px solid #315fe81c; border-color: #315fe8; }
+.goal-picker-trigger:disabled { color: #7a8496; background: #f8f9fb; cursor: wait; }
+.goal-picker-chevron { color: #687386; transition: transform .15s ease; }
+.goal-picker-chevron.is-open { transform: rotate(180deg); }
+.goal-options { max-height: 230px; display: grid; gap: 6px; overflow-y: auto; overscroll-behavior: contain; margin-top: 7px; padding: 6px; border: 1px solid #d8deea; border-radius: 8px; background: #fff; }
+.register-form .goal-option { min-height: 54px; display: flex; align-items: center; gap: 10px; padding: 9px; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
 .register-form .goal-option.is-selected { border-color: #315fe8; background: #f3f6ff; }
 .register-form .goal-option > input[type="radio"] { width: 16px; min-width: 16px; min-height: 16px; height: 16px; flex: 0 0 16px; margin: 0; padding: 0; accent-color: #315fe8; }
 .goal-copy { display: grid; gap: 4px; }
 .goal-copy strong { color: #30394a; font-size: .78rem; }
 .goal-copy small { font-size: .68rem; }
+.inline-retry { padding: 0; border: 0; color: #315fe8; background: none; text-decoration: underline; cursor: pointer; }
 .register-form .terms-option { display: flex; align-items: center; gap: 9px; margin-top: 1px; font-size: .76rem; }
 .register-form .terms-option > input[type="checkbox"] { width: 16px; min-width: 16px; min-height: 16px; height: 16px; flex: 0 0 16px; margin: 0; padding: 0; accent-color: #315fe8; }
 .register-form .button.register-submit { min-height: 44px; margin-top: 0; border-radius: 7px; }
@@ -105,6 +112,6 @@ a:hover { text-decoration: underline; }
   .register-signin { gap: 8px; font-size: .72rem; }
   .register-signin a { min-height: 34px; padding: 0 11px; }
   .register-main { padding: 26px 18px; }
-  .register-field-row, .goal-grid { grid-template-columns: 1fr; }
+  .register-field-row { grid-template-columns: 1fr; }
   .register-footer { flex-direction: column; padding: 16px 18px; }
 }
