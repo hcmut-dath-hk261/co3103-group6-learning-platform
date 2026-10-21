@@ -90,7 +90,8 @@ A validation error adds one entry per bad field. The field is the location FastA
 
 | Status | When | `code` |
 |---|---|---|
-| 401 | No token, a malformed token, or a token for an account that does not exist | `not_authenticated`, `invalid_token` |
+| 401 | No token, a malformed or expired token, or a token for an account that does not exist | `not_authenticated`, `invalid_token` |
+| 401 | Wrong email or password at login | `wrong_credentials` |
 | 403 | The account is suspended | `account_suspended` |
 | 403 | The caller's role may not call this endpoint | `forbidden_role` |
 | 403 | The role may, but this caller does not own the resource | Named by the area, for example `not_course_owner` |
@@ -124,11 +125,13 @@ A request that needs a user sends the token in a header:
 Authorization: Bearer <token>
 ```
 
-Real tokens come from `POST /api/auth/login` once #14 merges; its planned request and response are in [`api/users.md`](api/users.md). On a 401 the frontend drops the token and opens the login page. On a 403 with `account_suspended` it drops the token and shows that the account is suspended.
+The token comes from `POST /api/auth/login` or `POST /api/auth/register`, see [`api/users.md`](api/users.md). It is valid for 24 hours (`ACCESS_TOKEN_MINUTES`). On a 401 the frontend drops the token and opens the login page. On a 403 with `account_suspended` it drops the token and shows that the account is suspended.
 
-**Until #14 merges, the token is temporary.** It has the form `dev-<user_id>`, for example `dev-1`, and the backend accepts it only when the environment variable `DEV_AUTH` is `true`. `.env.example` sets it for your own machine; staging never sets it, so staging refuses every dev token. When #14 merges, only the token check inside `get_current_user` changes. Routes written against `CurrentUser` and `require_role` stay exactly as they are.
+There is no logout endpoint. The server keeps no session, so logging out means the frontend forgets the token. A suspended account is still refused at once, because every request reads the account again.
 
-To use a dev token before the seed data (#15) exists, insert a user by hand, then send `Authorization: Bearer dev-<its id>`, or paste `dev-<its id>` into the Authorize button of the interactive docs:
+The backend signs tokens with `JWT_SECRET`. Staging must set it in `.env`, generated with `openssl rand -hex 32`. When it is empty the backend picks a random key at start, so every restart signs everyone out.
+
+**Dev tokens stay until the seed data (#15) exists.** A token of the form `dev-<user_id>`, for example `dev-1`, is accepted only when the environment variable `DEV_AUTH` is `true`. `.env.example` sets it for your own machine; staging never sets it, so staging refuses every dev token. A learner account does not need one: register through `POST /api/auth/register` and use the token it returns. To call a route as an instructor or an administrator, insert a user by hand, then send `Authorization: Bearer dev-<its id>`, or paste `dev-<its id>` into the Authorize button of the interactive docs:
 
 ```bash
 docker compose exec db psql -U app app -c "INSERT INTO users (email, password_hash, full_name, role, status) VALUES ('admin@example.com', 'x', 'Admin', 'admin', 'active') RETURNING id"

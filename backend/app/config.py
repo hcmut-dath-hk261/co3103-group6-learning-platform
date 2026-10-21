@@ -1,3 +1,6 @@
+import secrets
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,8 +10,19 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://app:app@localhost:5432/app"
-    # Cho phép token tạm "dev-<user_id>" khi đăng nhập thật (#14) chưa xong. Không bật trên staging.
+    # Cho phép token tạm "dev-<user_id>" bên cạnh token đăng nhập thật. Giữ lại cho tới khi seed
+    # (#15) có sẵn tài khoản giảng viên và quản trị. Không bật trên staging.
     dev_auth: bool = False
+    # Khoá ký token đăng nhập. Staging phải đặt trong .env, nếu không mỗi lần khởi động lại
+    # backend là mọi người bị đăng xuất.
+    jwt_secret: str = Field(default="", validate_default=True)
+    access_token_minutes: int = 60 * 24
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def _random_secret_if_unset(cls, value: str) -> str:
+        # Để trống thì dùng khoá ngẫu nhiên cho tiến trình này, không bao giờ ký bằng chuỗi rỗng.
+        return value or secrets.token_urlsafe(32)
 
 
 settings = Settings()
