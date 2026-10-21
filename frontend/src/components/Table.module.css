@@ -1,0 +1,82 @@
+.wrapper {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+
+.header {
+  padding: 12px 16px;
+  background-color: #f9fafb;
+  font-weight: 600;
+  color: #374151;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.cell {
+  padding: 12px 16px;
+  border-bottom: 1px solid #e5e7eb;
+  color: #4b5563;
+}
+
+.clickableRow {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.clickableRow:hover {
+  background-color: #f3f4f6;
+}
+.clickableRow:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+.empty {
+  text-align: center;
+  padding: 32px;
+  color: #9ca3af;
+}
+
+.skeleton {
+  padding: 32px;
+  text-align: center;
+  color: #9ca3af;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.pageButton {
+  padding: 6px 12px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #374151;
+}
+.pageButton:hover:not(:disabled) {
+  background-color: #f3f4f6;
+}
+.pageButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.pageButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.pageButton.active {
+  background-color: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
