@@ -12,7 +12,7 @@ Owner: lead, platform and data. Written to the rules in [`../api-conventions.md`
 | `GET` | `/api/admin/users` | `admin` | Query: `page`, `page_size`, `q` (email or name contains), `role`, `status` | 200 `Page[UserOut]`, ordered by `id` | 401; 403 `account_suspended`, `forbidden_role`; 422 `validation_error` |
 | `PATCH` | `/api/admin/users/{user_id}` | `admin` | Body `UserAdminUpdate` | 200 `UserOut`, and one row in `audit_logs` for each field that changed | 401; 403 `forbidden_role`, `cannot_change_self`; 404 `not_found`; 422 `validation_error` |
 
-There is no logout endpoint, see section 6 of the conventions. The registration form also needs the list of learning goals. That endpoint belongs to the recommender area and goes in its own list.
+There is no logout endpoint, see section 6 of the conventions. The registration form also needs the list of learning goals: `GET /api/goals`, public, listed in [`recommender.md`](recommender.md).
 
 ## Schemas
 
