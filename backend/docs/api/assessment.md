@@ -1,40 +1,82 @@
 # Endpoints: assessment and interaction
 
-Owner: backend assessment and interaction. Written to the rules in `../api-conventions.md`.
+Owner: backend assessment and interaction. Written to the rules in [`../api-conventions.md`](../api-conventions.md).
 
 ## Assessments & Attempts
 
 | Method | Path | Roles | Request | Response | Errors |
 |---|---|---|---|---|---|
-| `POST` | `/api/courses/{course_id}/assessments` | `instructor, admin` | Body `AssessmentCreate` | 201 `AssessmentOut` | 401; 403 `forbidden_role`, `not_course_owner`; 404 `not_found`; 422 `validation_error` |
-| `POST` | `/api/assessments/{assessment_id}/questions` | `instructor, admin` | Body `QuestionCreate` | 201 `QuestionOut` | 401; 403 `not_course_owner`; 404; 422 |
-| `GET` | `/api/assessments/{assessment_id}/attempts` | `signed in` | Query: `page`, `page_size` | 200 `Page[AttemptOut]` | 401; 403; 404 |
-| `POST` | `/api/assessments/{assessment_id}/attempts` | `signed in` | Nothing | 201 `AttemptOut` | 401; 403; 404; 409 `already_in_progress`, `deadline_passed` |
-| `PATCH` | `/api/attempts/{attempt_id}` | `signed in` | Body `AttemptUpdate` (Lưu nháp câu trả lời/file) | 200 `AttemptOut` | 401; 403 `not_attempt_owner`; 404; 409 `already_submitted`; 422 |
-| `POST` | `/api/attempts/{attempt_id}/submit` | `signed in` | Nothing | 200 `AttemptOut` | 401; 403 `not_attempt_owner`; 404; 409 `already_submitted` |
-| `POST` | `/api/attempts/{attempt_id}/grade` | `instructor, admin` | Body `AttemptGradeIn` (Dành cho assignment) | 200 `AttemptOut` | 401; 403 `not_course_owner`; 404; 422 |
+| `GET` | `/api/courses/{course_id}/assessments` | `signed in` | Nothing | 200 list of `AssessmentOut`, ordered by `id` (learners see published assessments only; course owner instructor and admin see all) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `course_not_found` |
+| `POST` | `/api/courses/{course_id}/assessments` | `instructor (owner), admin` | Body `AssessmentCreate` | 201 `AssessmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `course_not_found`, `chapter_not_found`; 422 `validation_error` |
+| `GET` | `/api/assessments/{assessment_id}` | `signed in` | Nothing | 200 `AssessmentDetailOut` (questions use `QuestionOut` for learners and `QuestionInstructorOut` for the course owner instructor or admin) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found` (also returned to learners when `is_published` is `false`) |
+| `PATCH` | `/api/assessments/{assessment_id}` | `instructor (owner), admin` | Body `AssessmentUpdate` | 200 `AssessmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`, `chapter_not_found`; 422 `validation_error` |
+| `POST` | `/api/assessments/{assessment_id}/questions` | `instructor (owner), admin` | Body `QuestionCreate` | 201 `QuestionInstructorOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`, `topic_not_found`; 422 `validation_error`, `no_correct_option` |
+| `PATCH` | `/api/questions/{question_id}` | `instructor (owner), admin` | Body `QuestionUpdate` | 200 `QuestionInstructorOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`, `topic_not_found`; 422 `validation_error`, `no_correct_option` |
+| `DELETE` | `/api/questions/{question_id}` | `instructor (owner), admin` | Nothing | 204 Nothing | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found` |
+| `GET` | `/api/assessments/{assessment_id}/attempts` | `learner (enrolled), instructor (owner), admin` | Query: `page`, `page_size` | 200 `Page[AttemptOut]`, ordered by `id` (learners see only their own attempts; the course owner instructor and admin see all attempts) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_enrolled`, `not_course_owner`; 404 `not_found`; 422 `validation_error` |
+| `POST` | `/api/assessments/{assessment_id}/attempts` | `learner (enrolled)` | Nothing | 201 `AttemptOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_enrolled`; 404 `not_found` (also returned if unpublished); 409 `already_in_progress`, `deadline_passed`, `max_attempts_reached` |
+| `GET` | `/api/attempts/{attempt_id}` | `learner (attempt owner), instructor (owner), admin` | Nothing | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_attempt_owner`, `not_course_owner`; 404 `not_found` |
+| `PATCH` | `/api/attempts/{attempt_id}` | `learner (attempt owner)` | Body `AttemptUpdate` | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_attempt_owner`; 404 `not_found`; 409 `attempt_not_in_progress`, `deadline_passed`; 422 `validation_error`, `invalid_option_for_assessment` |
+| `POST` | `/api/attempts/{attempt_id}/submit` | `learner (attempt owner)` | Nothing | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_attempt_owner`; 404 `not_found`; 409 `attempt_not_in_progress`, `deadline_passed` |
+| `POST` | `/api/attempts/{attempt_id}/grade` | `instructor (owner), admin` | Body `AttemptGradeIn` | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `attempt_not_submitted`; 422 `validation_error` |
 
 ## Interaction
 
 | Method | Path | Roles | Request | Response | Errors |
 |---|---|---|---|---|---|
-| `GET` | `/api/lessons/{lesson_id}/threads` | `signed in` | Query: `page`, `page_size` | 200 `Page[ThreadOut]` | 401; 403; 404 |
-| `POST` | `/api/lessons/{lesson_id}/threads` | `signed in` | Body `ThreadCreate` | 201 `ThreadOut` | 401; 403; 404; 422 |
-| `GET` | `/api/me/notifications` | `signed in` | Query: `page`, `page_size` | 200 `Page[NotificationOut]` | 401; 403 `account_suspended` |
-| `POST` | `/api/content-reports` | `signed in` | Body `ContentReportCreate` | 201 `ContentReportOut` | 401; 403; 404; 422 |
+| `GET` | `/api/lessons/{lesson_id}/threads` | `learner (enrolled), instructor (owner), admin` | Query: `page`, `page_size` | 200 `Page[ThreadOut]`, ordered by `id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `not_enrolled`, `not_course_owner`; 404 `not_found`; 422 `validation_error` |
+| `POST` | `/api/lessons/{lesson_id}/threads` | `learner (enrolled), instructor (owner), admin` | Body `ThreadCreate` | 201 `ThreadOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `not_enrolled`, `not_course_owner`; 404 `not_found`; 422 `validation_error` |
+| `GET` | `/api/me/notifications` | `signed in` | Query: `page`, `page_size` | 200 `Page[NotificationOut]`, ordered by `id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 422 `validation_error` |
+| `POST` | `/api/content-reports` | `signed in` | Body `ContentReportCreate` | 201 `ContentReportOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 422 `validation_error` |
 
 ## Schemas
 
-`QuestionCreate`
+`AssessmentCreate`
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `position` | integer | no | |
-| `kind` | `QuestionKind` | no | Enum: `single_choice` or `multiple_choice` |
-| `prompt` | string | no | |
-| `points` | decimal | no | |
-| `options` | list of `OptionCreate` | no | |
-| `topic_ids` | list of integers | no | |
+| `chapter_id` | integer | yes | Null means a course-wide assessment |
+| `kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
+| `title` | string | no | 1 to 200 characters |
+| `instructions` | string | no | Defaults to `""` |
+| `due_at` | time | yes | UTC |
+| `max_attempts` | integer | yes | Null means unlimited attempts |
+| `is_published` | boolean | no | Defaults to `false` |
+
+`AssessmentUpdate`: all fields of `AssessmentCreate` except `kind` (`chapter_id`, `title`, `instructions`, `due_at`, `max_attempts`, `is_published`), each optional.
+
+`AssessmentOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | |
+| `course_id` | integer | no | |
+| `chapter_id` | integer | yes | Null means a course-wide assessment |
+| `kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
+| `title` | string | no | |
+| `instructions` | string | no | |
+| `due_at` | time | yes | UTC |
+| `max_attempts` | integer | yes | |
+| `is_published` | boolean | no | |
+| `created_at` | time | no | UTC |
+| `updated_at` | time | no | UTC |
+
+`AssessmentDetailOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | |
+| `course_id` | integer | no | |
+| `chapter_id` | integer | yes | |
+| `kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
+| `title` | string | no | |
+| `instructions` | string | no | |
+| `due_at` | time | yes | UTC |
+| `max_attempts` | integer | yes | |
+| `is_published` | boolean | no | |
+| `questions` | list of `QuestionOut` or `QuestionInstructorOut` | no | Ordered by `position`; returns `QuestionOut` to learners and `QuestionInstructorOut` to the course owner instructor or admin |
+| `created_at` | time | no | UTC |
+| `updated_at` | time | no | UTC |
 
 `OptionCreate`
 
@@ -51,7 +93,31 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `id` | integer | no | |
 | `position` | integer | no | |
 | `text` | string | no | |
-| `is_correct` | N/A | N/A | Removed for security. Learners cannot see the correct answer. |
+
+Learners never receive `is_correct`. When the course owner instructor or an administrator reads or edits questions, the API returns `OptionInstructorOut`, which includes `is_correct`.
+
+`OptionInstructorOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | |
+| `position` | integer | no | |
+| `text` | string | no | |
+| `is_correct` | boolean | no | Only visible to the course owner instructor and admin |
+
+`QuestionCreate`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `position` | integer | no | Unique within the assessment |
+| `kind` | `QuestionKind` | no | Enum: `single_choice` or `multiple_choice` |
+| `prompt` | string | no | |
+| `points` | decimal | no | Positive score value, defaults to `1.00` |
+| `explanation` | string | no | Defaults to `""` |
+| `options` | list of `OptionCreate` | no | `single_choice` requires exactly one correct option; `multiple_choice` requires at least one correct option |
+| `topic_ids` | list of integers | no | Topics linked in `question_topics` |
+
+`QuestionUpdate`: `position`, `kind`, `prompt`, `points`, `explanation`, `options`, and `topic_ids`, each optional. When `options` or `topic_ids` is provided, it replaces the existing list for that question.
 
 `QuestionOut`
 
@@ -63,45 +129,37 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `kind` | `QuestionKind` | no | Enum: `single_choice` or `multiple_choice` |
 | `prompt` | string | no | |
 | `points` | decimal | no | |
-| `explanation` | string | no | |
-| `options` | list of `OptionOut` | no | Safe list without `is_correct` |
+| `options` | list of `OptionOut` | no | Ordered by `position` |
 | `topic_ids` | list of integers | no | |
 
-`AssessmentCreate`
+Learners receive `QuestionOut` when viewing an assessment before submitting; it omits `explanation` so the solution is not leaked prior to submission.
 
-| Field | Type | Null | Notes |
-|---|---|---|---|
-| `course_id` | integer | no | |
-| `chapter_id` | integer | yes | Null nghĩa là bài của cả khoá |
-| `kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
-| `title` | string | no | |
-| `instructions` | string | no | |
-| `due_at` | time | yes | UTC |
-| `max_attempts` | integer | yes | |
-| `is_published` | boolean | no | |
-
-`AssessmentOut`
+`QuestionInstructorOut`
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `id` | integer | no | |
-| `course_id` | integer | no | |
-| `chapter_id` | integer | yes | |
-| `kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
-| `title` | string | no | |
-| `instructions` | string | no | |
-| `due_at` | time | yes | UTC |
-| `max_attempts` | integer | yes | |
-| `is_published` | boolean | no | |
-| `created_at` | time | no | UTC |
-| `updated_at` | time | no | UTC |
+| `assessment_id` | integer | no | |
+| `position` | integer | no | |
+| `kind` | `QuestionKind` | no | Enum: `single_choice` or `multiple_choice` |
+| `prompt` | string | no | |
+| `points` | decimal | no | |
+| `explanation` | string | no | |
+| `options` | list of `OptionInstructorOut` | no | Ordered by `position` |
+| `topic_ids` | list of integers | no | |
+
+`AttemptUpdate`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `answer_ids` | list of integers | no | IDs of `QuestionOption` selected by the learner to save draft answers; returns 422 `invalid_option_for_assessment` if any option does not belong to this assessment |
 
 `AttemptGradeIn`
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `score` | decimal | no | |
-| `feedback` | string | yes | |
+| `score` | decimal | no | Instructor grade for an assignment submission |
+| `feedback` | string | yes | Optional instructor feedback |
 
 `AttemptOut`
 
@@ -110,29 +168,49 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `id` | integer | no | |
 | `assessment_id` | integer | no | |
 | `user_id` | integer | no | |
-| `status` | `AttemptStatus` | no | Enum: `in_progress`, `submitted`, `graded` |
+| `status` | `AttemptStatus` | no | Enum: `in_progress`, `submitted`, or `graded` |
 | `started_at` | time | no | UTC |
 | `submitted_at` | time | yes | UTC |
 | `score` | decimal | yes | |
 | `max_score` | decimal | yes | |
-| `file_key` | string | yes | Dùng cho assignment |
+| `file_key` | string | yes | Used for file submission assignments |
 | `feedback` | string | yes | |
 | `graded_by_id` | integer | yes | |
 | `graded_at` | time | yes | UTC |
 
-`AttemptUpdate`
+`AttemptAnswerOut`
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `file_key` | string | yes | Khoá lưu trữ file nếu là assignment |
-| `answer_ids` | list of integers | yes | Danh sách id của các `QuestionOption` học viên chọn (lưu nháp) |
+| `question_id` | integer | no | |
+| `selected_option_ids` | list of integers | no | Options chosen by the learner for this question |
+| `is_correct` | boolean | yes | Null while `in_progress`, boolean once `graded` |
+| `points_awarded` | decimal | yes | Null while `in_progress`, decimal once `graded` |
+| `explanation` | string | yes | Null while `in_progress`, returned once submitted or graded |
+
+`AttemptDetailOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | |
+| `assessment_id` | integer | no | |
+| `user_id` | integer | no | |
+| `status` | `AttemptStatus` | no | Enum: `in_progress`, `submitted`, or `graded` |
+| `started_at` | time | no | UTC |
+| `submitted_at` | time | yes | UTC |
+| `score` | decimal | yes | |
+| `max_score` | decimal | yes | |
+| `file_key` | string | yes | |
+| `feedback` | string | yes | |
+| `graded_by_id` | integer | yes | |
+| `graded_at` | time | yes | UTC |
+| `answers` | list of `AttemptAnswerOut` | no | Per-question breakdown ordered by question `position` |
 
 `ThreadCreate`
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `lesson_id` | integer | no | |
-| `title` | string | no | |
+| `title` | string | no | 1 to 200 characters |
 | `body` | string | no | |
 
 `ThreadOut`
@@ -157,7 +235,7 @@ Owner: backend assessment and interaction. Written to the rules in `../api-conve
 | `kind` | `NotificationKind` | no | Enum: `new_content`, `deadline`, `result`, `reply`, `report_resolved` |
 | `title` | string | no | |
 | `body` | string | no | |
-| `link` | string | yes | |
+| `link` | string | yes | In-app path, for example `/courses/12/lessons/40` |
 | `read_at` | time | yes | UTC |
 | `created_at` | time | no | UTC |
 
