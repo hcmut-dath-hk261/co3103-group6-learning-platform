@@ -6,8 +6,9 @@ For one graded attempt, group the answers by topic. For a topic ``t`` with
 
     score_t = c / n
 
-Let ``m_old`` be the stored mastery of ``t`` (in [0, 1]) and ``e_old`` the
-number of questions already answered on ``t``.
+Let ``m_old`` be the stored mastery of ``t`` (in [0, 1]), ``e_old`` the
+number of questions already answered on ``t`` and ``c_old`` the number of
+those answered correctly.
 
 * No stored mastery (first evidence for ``t``):  ``m_new = score_t``
 * Otherwise:
@@ -15,7 +16,8 @@ number of questions already answered on ``t``.
       alpha = n / (n + K)
       m_new = (1 - alpha) * m_old + alpha * score_t
 
-* ``e_new = e_old + n``; ``m_new`` is clamped to [0, 1].
+* ``e_new = e_old + n`` and ``c_new = c_old + c``; ``m_new`` is clamped to
+  [0, 1].
 
 ``alpha`` is the weight of the new evidence. It grows with the number of
 questions in the attempt, so a 1-question quiz moves mastery little and a
@@ -25,7 +27,12 @@ counts as much as the history. Topics absent from the attempt are untouched.
 
 ``SMOOTHING_K`` is a tunable parameter: the recommender target values are
 fixed with the lead in week 45, so keep it in one place.
+
+``evidence`` and ``correct_count`` map to the ``answered_count`` and
+``correct_count`` columns of the ``topic_mastery`` table. Keeping both lets
+the formula be changed later and mastery recomputed from scratch.
 """
+
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
@@ -43,12 +50,17 @@ class Answer:
 
 
 @dataclass(frozen=True)
-class TopicMastery:
-    """Stored state for one (learner, topic) pair."""
+class MasteryState:
+    """Stored state for one (learner, topic) pair.
+
+    Named ``MasteryState`` to avoid clashing with the ORM model
+    ``app.models.recommender.TopicMastery`` (table ``topic_mastery``).
+    """
 
     topic_slug: str
     mastery: float
-    evidence: int
+    evidence: int  # questions answered so far
+    correct_count: int  # of those, how many were correct
 
 
 def _clamp(value: float) -> float:
@@ -56,10 +68,10 @@ def _clamp(value: float) -> float:
 
 
 def update_topic_mastery(
-    current: Mapping[str, TopicMastery],
+    current: Mapping[str, MasteryState],
     answers: Iterable[Answer],
     k: float = SMOOTHING_K,
-) -> dict[str, TopicMastery]:
+) -> dict[str, MasteryState]:
     """Return the new mastery map after one graded attempt.
 
     ``current`` is not modified. The result contains every topic from
@@ -77,12 +89,18 @@ def update_topic_mastery(
 
     updated = dict(current)
     for slug, n in totals.items():
-        score = corrects[slug] / n
+        c = corrects[slug]
+        score = c / n
         previous = current.get(slug)
         if previous is None:
-            updated[slug] = TopicMastery(slug, _clamp(score), n)
+            updated[slug] = MasteryState(slug, _clamp(score), n, c)
             continue
         alpha = n / (n + k)
         new_mastery = (1 - alpha) * previous.mastery + alpha * score
-        updated[slug] = TopicMastery(slug, _clamp(new_mastery), previous.evidence + n)
+        updated[slug] = MasteryState(
+            slug,
+            _clamp(new_mastery),
+            previous.evidence + n,
+            previous.correct_count + c,
+        )
     return updated
