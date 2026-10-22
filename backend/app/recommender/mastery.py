@@ -33,7 +33,6 @@ fixed with the lead in week 45, so keep it in one place.
 the formula be changed later and mastery recomputed from scratch.
 """
 
-
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
