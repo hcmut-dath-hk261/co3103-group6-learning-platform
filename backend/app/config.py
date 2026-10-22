@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     # backend là mọi người bị đăng xuất.
     jwt_secret: str = Field(default="", validate_default=True)
     access_token_minutes: int = 60 * 24
+    # Mật khẩu ba tài khoản thử mà python -m app.seed tạo (#15). Không ghi cứng trong repo.
+    seed_learner_password: str = ""
+    seed_instructor_password: str = ""
+    seed_admin_password: str = ""
 
     @field_validator("jwt_secret")
     @classmethod

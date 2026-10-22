@@ -171,6 +171,8 @@ docker compose up --build
 
 Open http://localhost:8080. The page calls `/api/health` and shows whether the API reaches PostgreSQL. The API alone is at http://localhost:8000/docs. Database migrations run automatically when the backend starts.
 
+To fill the database with the topics, the learning goals and one trial account per role, set the three `SEED_*_PASSWORD` values in `.env`, then run `docker compose exec backend python -m app.seed`. See [backend/docs/seed.md](backend/docs/seed.md).
+
 ### Work on one side with hot reload
 
 Keep the database and the API in Docker and run the side you are working on directly.

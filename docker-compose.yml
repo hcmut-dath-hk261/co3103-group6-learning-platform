@@ -21,6 +21,9 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
       DEV_AUTH: ${DEV_AUTH:-false}
       JWT_SECRET: ${JWT_SECRET:-}
+      SEED_LEARNER_PASSWORD: ${SEED_LEARNER_PASSWORD:-}
+      SEED_INSTRUCTOR_PASSWORD: ${SEED_INSTRUCTOR_PASSWORD:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
     ports:
       - "8000:8000"
     depends_on:
