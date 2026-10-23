@@ -1,7 +1,7 @@
 """Seed đợt đầu (#15), chạy trên PostgreSQL thật.
 
-Database máy mình có thể đã chạy seed thật, nên phần lớn test dùng CSV và email riêng của test để
-lần chạy đầu tiên đúng là lần đầu.
+Database máy mình có thể đã chạy seed thật, nên phần lớn test dùng CSV, email và slug khoá học
+riêng của test để lần chạy đầu tiên đúng là lần đầu.
 """
 
 from pathlib import Path
@@ -11,7 +11,9 @@ from sqlalchemy import func, select
 
 from app import seed as seed_module
 from app.config import settings
-from app.models.recommender import Goal, GoalTopic, Topic
+from app.models.assessment import Assessment, Question, QuestionKind, QuestionOption
+from app.models.courses import Chapter, Course, CourseStatus, Lesson, Material, MaterialKind
+from app.models.recommender import CourseTopic, Goal, GoalTopic, QuestionTopic, Topic, TopicRole
 from app.models.users import Role, User
 from app.security import verify_password
 from app.seed import SEED_DIR, SeedError, _read_csv, seed
@@ -35,6 +37,11 @@ seedtest-basics,Learn the basics,seedtest.loops,0.7
 seedtest-basics,Learn the basics,seedtest.functions,0.6
 """
 
+COURSES_CSV = """slug,title,level,summary,teaches,requires
+seedtest-python,Seed test Python,beginner,"Loops, then functions",seedtest.loops;seedtest.functions,
+seedtest-next,Seed test next,intermediate,Functions again,seedtest.functions,seedtest.loops
+"""
+
 
 @pytest.fixture
 def trial_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -55,11 +62,26 @@ def trial_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
 def seed_dir(tmp_path: Path) -> Path:
     (tmp_path / "topics.csv").write_text(TOPICS_CSV, encoding="utf-8")
     (tmp_path / "goals.csv").write_text(GOALS_CSV, encoding="utf-8")
+    (tmp_path / "courses.csv").write_text(COURSES_CSV, encoding="utf-8")
     return tmp_path
 
 
 def _row_counts(session) -> dict[str, int]:
-    tables = {"topics": Topic, "goals": Goal, "goal_topics": GoalTopic, "users": User}
+    tables = {
+        "topics": Topic,
+        "goals": Goal,
+        "goal_topics": GoalTopic,
+        "users": User,
+        "courses": Course,
+        "course_topics": CourseTopic,
+        "chapters": Chapter,
+        "lessons": Lesson,
+        "materials": Material,
+        "assessments": Assessment,
+        "questions": Question,
+        "question_options": QuestionOption,
+        "question_topics": QuestionTopic,
+    }
     return {
         name: session.scalar(select(func.count()).select_from(model))
         for name, model in tables.items()
@@ -108,6 +130,7 @@ def test_second_run_adds_no_duplicate(db_session, trial_accounts, seed_dir):
 
     assert _row_counts(db_session) == before
     assert report.created_accounts == []
+    assert report.created_courses == []
 
 
 def test_rerun_matches_by_slug_and_takes_new_names_from_csv(db_session, trial_accounts, seed_dir):
@@ -151,6 +174,125 @@ def test_goal_with_unknown_topic_is_refused(db_session, trial_accounts, seed_dir
         seed(db_session, seed_dir)
 
 
+def _course_topics(session, course_id: int, role: TopicRole) -> set[str]:
+    rows = session.scalars(
+        select(Topic.slug)
+        .join(CourseTopic, CourseTopic.topic_id == Topic.id)
+        .where(CourseTopic.course_id == course_id, CourseTopic.role == role)
+    )
+    return set(rows)
+
+
+def _chapters(session, course_id: int) -> list[Chapter]:
+    query = select(Chapter).where(Chapter.course_id == course_id).order_by(Chapter.position)
+    return list(session.scalars(query))
+
+
+def test_first_run_generates_published_courses_from_template(db_session, trial_accounts, seed_dir):
+    report = seed(db_session, seed_dir)
+
+    assert report.created_courses == ["seedtest-python", "seedtest-next"]
+    instructor_id = db_session.scalars(
+        select(User.id).where(User.email == "instructor@seed.test")
+    ).one()
+    course = db_session.scalars(select(Course).where(Course.slug == "seedtest-python")).one()
+    assert (course.title, course.summary, course.level) == (
+        "Seed test Python",
+        "Loops, then functions",
+        "beginner",
+    )
+    assert course.instructor_id == instructor_id
+    assert course.status == CourseStatus.PUBLISHED
+    assert course.published_at is not None
+    assert _course_topics(db_session, course.id, TopicRole.TEACHES) == {
+        "seedtest.loops",
+        "seedtest.functions",
+    }
+    assert _course_topics(db_session, course.id, TopicRole.REQUIRES) == set()
+    following = db_session.scalars(select(Course.id).where(Course.slug == "seedtest-next")).one()
+    assert _course_topics(db_session, following, TopicRole.REQUIRES) == {"seedtest.loops"}
+
+    chapters = _chapters(db_session, course.id)
+    assert [(chapter.position, chapter.title) for chapter in chapters] == [
+        (1, "Loops"),
+        (2, "Functions"),
+    ]
+    for chapter in chapters:
+        lessons = db_session.scalars(
+            select(Lesson).where(Lesson.chapter_id == chapter.id).order_by(Lesson.position)
+        ).all()
+        assert [lesson.position for lesson in lessons] == [1, 2]
+        assert chapter.title in lessons[0].title
+        for lesson in lessons:
+            material = db_session.scalars(
+                select(Material).where(Material.lesson_id == lesson.id)
+            ).one()
+            assert material.kind == MaterialKind.TEXT
+            assert chapter.title in material.body
+
+        quiz = db_session.scalars(
+            select(Assessment).where(Assessment.chapter_id == chapter.id)
+        ).one()
+        assert (quiz.course_id, quiz.kind, quiz.is_published) == (course.id, "quiz", True)
+        questions = db_session.scalars(
+            select(Question).where(Question.assessment_id == quiz.id).order_by(Question.position)
+        ).all()
+        assert len(questions) == 3
+        topic_slug = db_session.scalars(
+            select(Topic.slug).where(Topic.name == chapter.title, Topic.slug.like("seedtest.%"))
+        ).one()
+        for question in questions:
+            tags = db_session.scalars(
+                select(Topic.slug)
+                .join(QuestionTopic, QuestionTopic.topic_id == Topic.id)
+                .where(QuestionTopic.question_id == question.id)
+            ).all()
+            assert tags == [topic_slug]
+            correct = db_session.scalars(
+                select(QuestionOption.text).where(
+                    QuestionOption.question_id == question.id, QuestionOption.is_correct
+                )
+            ).all()
+            expected = 1 if question.kind == QuestionKind.SINGLE_CHOICE else 2
+            assert len(correct) == expected
+
+
+def test_existing_course_is_left_as_it_is(db_session, trial_accounts, seed_dir):
+    seed(db_session, seed_dir)
+    course = db_session.scalars(select(Course).where(Course.slug == "seedtest-python")).one()
+    course.title = "Renamed by an instructor"
+    db_session.delete(_chapters(db_session, course.id)[-1])
+    db_session.flush()
+
+    seed(db_session, seed_dir)
+
+    db_session.expire_all()
+    assert course.title == "Renamed by an instructor"
+    assert [chapter.title for chapter in _chapters(db_session, course.id)] == ["Loops"]
+
+
+@pytest.mark.parametrize(
+    ("row", "message"),
+    [
+        ("seedtest-bad,Bad,beginner,,nope,", "dòng 4: topic nope"),
+        ("seedtest-bad,Bad,expert,,seedtest.loops,", "dòng 4: level expert"),
+        ("seedtest-bad,Bad,beginner,,,seedtest.loops", "dòng 4: khoá seedtest-bad chưa dạy"),
+        ("seedtest-next,Again,beginner,,seedtest.loops,", "dòng 4: khoá seedtest-next xuất hiện"),
+        ("seedtest-bad,Bad,beginner,,seedtest.loops,seedtest.loops", "dòng 4: một topic"),
+    ],
+)
+def test_invalid_course_row_stops_before_writing(
+    db_session, trial_accounts, seed_dir, row, message
+):
+    (seed_dir / "courses.csv").write_text(COURSES_CSV + row + "\n")
+    before = _row_counts(db_session)
+
+    with pytest.raises(SeedError, match=message):
+        seed(db_session, seed_dir)
+
+    assert _row_counts(db_session) == before
+
+
 def test_repository_csv_files_load_completely(db_session, trial_accounts):
     """CSV thật trong backend/seed nạp được, và nạp đủ từng dòng."""
     seed(db_session)
@@ -164,3 +306,10 @@ def test_repository_csv_files_load_completely(db_session, trial_accounts):
         assert title == row["goal_name"]
         targets = _goal_topics(db_session, row["goal_slug"])
         assert targets[row["topic_slug"]] == float(row["target_mastery"])
+    for row in _read_csv(SEED_DIR / "courses.csv"):
+        course = db_session.scalars(select(Course).where(Course.slug == row["slug"])).one()
+        assert course.title == row["title"]
+        teaches = row["teaches"].split(";")
+        assert [chapter.title for chapter in _chapters(db_session, course.id)] == [
+            names[slug] for slug in teaches
+        ]

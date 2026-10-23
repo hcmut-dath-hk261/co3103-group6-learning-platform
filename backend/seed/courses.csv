@@ -1,0 +1,11 @@
+slug,title,level,summary,teaches,requires
+python-foundations,Python Foundations,beginner,"Write your first Python programs: values, types, operators, input and output, and decisions.",python.variables;python.types;python.operators;python.input_output;python.conditionals,
+python-loops-functions,"Loops, Functions and Collections",beginner,"Repeat work with loops, organise code into functions, and handle text and lists.",python.loops;python.functions;python.strings;python.lists,python.conditionals
+python-intermediate,Intermediate Python,intermediate,"Dictionaries, comprehensions, files, exceptions and modules for programs that do real work.",python.dicts;python.comprehensions;python.files;python.exceptions;python.modules,python.functions;python.lists
+python-oop-testing,Object Oriented Python and Testing,intermediate,Model data with classes and check your code automatically with pytest.,python.oop;python.testing,python.functions;python.dicts;python.exceptions
+sql-querying,Querying Data with SQL,beginner,"Select, filter, sort, aggregate and change rows in a relational database.",sql.select;sql.sorting_limits;sql.aggregation;sql.dml,
+sql-joins-subqueries,Joins and Subqueries,intermediate,Combine tables with joins and break hard questions into subqueries and CTEs.,sql.joins;sql.subqueries,sql.select;sql.aggregation
+sql-database-design,Database Design and Performance,advanced,"Create tables with constraints, normalise a schema, add indexes, use transactions and reach the database from Python.",sql.ddl;sql.design;sql.indexes;sql.transactions;sql.python_access,sql.joins;sql.dml;python.functions
+web-http-routing,HTTP and Routing,beginner,"How the web talks: requests, responses, status codes, and mapping URLs to code.",web.http;web.routing,python.functions
+web-fastapi,REST APIs with FastAPI,intermediate,"Design a REST API, validate requests, build it with FastAPI, secure it and test it.",web.rest_api;web.validation;web.fastapi;web.auth;web.api_testing,web.routing;python.types;python.testing
+web-flask-django,Web Apps with Flask and Django,intermediate,"Build server rendered web apps with Flask and Django, with an ORM and migrations.",web.flask;web.django;web.orm,web.routing;python.oop;sql.design
