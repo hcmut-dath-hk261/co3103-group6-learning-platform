@@ -139,6 +139,7 @@ The critical path runs from the topic taxonomy through the seed and quiz grading
 ├── backend/            FastAPI app, SQLAlchemy models, Alembic migrations, pytest
 ├── frontend/           React + TypeScript (Vite), Vitest
 ├── docker-compose.yml  PostgreSQL, backend and frontend in one command
+├── deploy/             Staging override, deploy script and rebuild guide
 ├── .github/            CI workflow, pull request and issue templates
 ├── .githooks/          Client-side git guards, enabled by scripts/setup.sh
 ├── scripts/setup.sh    Run once after cloning
@@ -213,6 +214,16 @@ Then read **[CONTRIBUTING.md](CONTRIBUTING.md)**. The three rules in short form:
 1. Never push directly to `main`.
 2. Every change goes through a Pull Request with at least one approval from someone else.
 3. Branches are named `feature/<issue-number>-<description>`; commits follow Conventional Commits.
+
+## Staging
+
+The latest `main` runs at http://dath261-group6.indonesiacentral.cloudapp.azure.com on an Azure for Students virtual machine, with the same `docker-compose.yml` plus a small override in [`deploy/staging/`](deploy/staging/). The lead redeploys after each merge with one command:
+
+```bash
+bash deploy/staging/deploy.sh
+```
+
+How staging is set up, how to rebuild it from nothing, and how to read the trial account passwords are in [deploy/README.md](deploy/README.md).
 
 ---
 
