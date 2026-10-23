@@ -71,7 +71,7 @@ def _topics_of(session: Session, course_ids: Sequence[int]) -> dict[int, list[Co
 
 def _instructor_names(session: Session, instructor_ids: set[int]) -> dict[int, str]:
     rows = session.execute(select(User.id, User.full_name).where(User.id.in_(instructor_ids)))
-    return dict(rows.tuples().all())
+    return dict(rows.all())
 
 
 def _course_cards(session: Session, courses: Sequence[Course]) -> list[CourseOut]:
