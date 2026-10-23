@@ -1,0 +1,19 @@
+# Override chỉ dùng trên máy ảo staging (#13). deploy.sh chép file này vào thư mục app trên máy ảo
+# dưới tên docker-compose.override.yml, nên mọi lệnh docker compose chạy ở đó đều đọc nó.
+# Cần Docker Compose 2.24.4 trở lên cho !override và !reset.
+services:
+  frontend:
+    # Chỉ mở cổng 80 ra ngoài, bỏ cổng 8080 của bản chạy trên máy mình.
+    ports: !override
+      - "80:80"
+    restart: unless-stopped
+
+  backend:
+    # API đi qua nginx ở /api, không cần mở thẳng cổng 8000.
+    ports: !reset []
+    restart: unless-stopped
+
+  db:
+    # Tường lửa Azure đã chặn 5432, đây là lớp chặn thứ hai ngay trên máy ảo.
+    ports: !reset []
+    restart: unless-stopped
