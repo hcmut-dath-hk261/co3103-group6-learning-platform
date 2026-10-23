@@ -8,13 +8,13 @@ Owner: backend, courses and enrolment. Written to the rules in [`../api-conventi
 |---|---|---|---|---|---|
 | `GET` | `/api/topics` | `public` | Nothing | 200 list of `TopicOut`, ordered by `id` | None |
 | `GET` | `/api/courses` | `public` | Query: `page`, `page_size`, `q` (title or summary contains), `topic` (topic `slug` with role `teaches`), `level`, `sort` (`-published_at`, `title`, `-created_at`) | 200 `Page[CourseOut]`, default order `-published_at, id`, only `published` courses | 422 `validation_error` |
-| `GET` | `/api/courses/{course_id}` | `public` | Nothing (optional `Authorization` header) | 200 `CourseDetailOut` | 404 `not_found` |
+| `GET` | `/api/courses/{course_id}` | `public` | Nothing (optional `Authorization` header) | 200 `CourseDetailOut` | 401 `invalid_token` (only when a token is sent); 403 `account_suspended` (only when a token is sent); 404 `not_found`; 422 `validation_error` |
 
 `GET /api/topics` is not paginated (see section 8 of the conventions): topics are seeded by the team and used by the catalogue filter, the course authoring form, and the quiz question editor.
 
 `GET /api/courses` serves both the learner catalogue screen (area 2) and the candidate pool for the recommender (area 6), because every `CourseOut` carries its `teaches` and `requires` topic tags with weights.
 
-`GET /api/courses/{course_id}` returns a `published` course to anyone. If the course is `draft` or `unpublished`, only its owning instructor (`course.instructor_id == user.id`) or an `admin` receives 200; everyone else receives `404 not_found` so that drafts remain invisible to learners (section 7 of the conventions).
+`GET /api/courses/{course_id}` returns a `published` course to anyone. If the course is `draft` or `unpublished`, only its owning instructor (`course.instructor_id == user.id`) or an `admin` receives 200; everyone else receives `404 not_found` so that drafts remain invisible to learners (section 7 of the conventions). A request without a token is a guest. A token that is sent must be valid: a bad one is `401 invalid_token` and a suspended account is `403 account_suspended`, the same as on every other route, instead of being silently treated as a guest. A missing course and a hidden course give the identical `404`, so nobody can probe which drafts exist.
 
 ## Authoring and administration
 
