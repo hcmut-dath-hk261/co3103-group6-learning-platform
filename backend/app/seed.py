@@ -1,23 +1,36 @@
-"""Nạp topic, mục tiêu học và ba tài khoản thử vào database (#15). Owner: lead, platform và data.
+"""Nạp topic, mục tiêu học, ba tài khoản thử và khoá học mẫu vào database (#15). Owner: lead,
+platform và data.
 
 Chạy trong thư mục backend:  uv run python -m app.seed
 
 Chạy lại bao nhiêu lần cũng không sinh bản trùng. Topic và mục tiêu khớp theo slug, tên lấy lại
-từ CSV. Tài khoản khớp theo email, đã có thì giữ nguyên, kể cả mật khẩu. Seed chỉ thêm và sửa,
-không xoá dòng nào.
+từ CSV. Tài khoản khớp theo email, khoá học khớp theo slug; đã có thì giữ nguyên, kể cả mật khẩu
+và nội dung khoá. Seed chỉ thêm và sửa, không xoá dòng nào.
 """
 
 import csv
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models.recommender import Goal, GoalTopic, Topic
+from app.models.assessment import Assessment, AssessmentKind, Question, QuestionKind, QuestionOption
+from app.models.courses import (
+    Chapter,
+    Course,
+    CourseLevel,
+    CourseStatus,
+    Lesson,
+    Material,
+    MaterialKind,
+)
+from app.models.recommender import CourseTopic, Goal, GoalTopic, QuestionTopic, Topic, TopicRole
 from app.models.users import AccountStatus, Role, User
 from app.security import hash_password
 
@@ -34,6 +47,43 @@ TRIAL_ACCOUNTS = (
 # Cùng ngưỡng với form đăng ký. Staging mở ra Internet nên tài khoản quản trị cũng phải theo.
 MIN_PASSWORD_LENGTH = 8
 
+# Template sinh nội dung cho khoá học mẫu: mỗi topic trong cột teaches của courses.csv thành một
+# chương, chương có các bài dưới đây và một quiz cuối chương. Nội dung là chữ giữ chỗ, đủ cho
+# frontend và recommender thử, đợt seed sau thay bằng bài thật. {topic} là tên topic, {course}
+# là tên khoá.
+LESSON_TEMPLATES = (
+    (
+        "{topic}: key ideas",
+        "The ideas behind {topic} and where they fit in {course}.",
+        "# {topic}\n\n"
+        "*Generated sample content for the course {course}. "
+        "The real lesson replaces it in a later seed batch.*\n\n"
+        "This lesson introduces {topic}. Read it, then continue to the worked examples.\n",
+    ),
+    (
+        "{topic}: worked examples",
+        "Step by step examples of {topic}, then the chapter quiz.",
+        "# {topic}: worked examples\n\n"
+        "*Generated sample content for the course {course}.*\n\n"
+        "Work through the examples, then take the chapter quiz. Every question in it is tagged "
+        "with the topic {topic}, so your answers update your mastery of it.\n",
+    ),
+)
+
+QUIZ_TITLE = "Quiz: {topic}"
+QUIZ_INSTRUCTIONS = "Answer every question, then submit. All questions are about {topic}."
+OPTION_LABELS = ("A", "B", "C", "D")
+# Đáp án đúng cố định để người thử luồng làm bài biết trước kết quả mình sẽ nhận.
+QUESTION_TEMPLATES = (
+    (QuestionKind.SINGLE_CHOICE, "Sample question 1 on {topic}: pick the correct option.", "B"),
+    (QuestionKind.SINGLE_CHOICE, "Sample question 2 on {topic}: pick the correct option.", "D"),
+    (
+        QuestionKind.MULTIPLE_CHOICE,
+        "Sample question 3 on {topic}: pick every correct option.",
+        "AC",
+    ),
+)
+
 
 class SeedError(Exception):
     """Dữ liệu hoặc cấu hình sai. Seed dừng trước khi commit, database giữ nguyên."""
@@ -45,6 +95,20 @@ class SeedReport:
     goals: int
     goal_topics: int
     created_accounts: list[str]
+    courses: int
+    created_courses: list[str]
+
+
+@dataclass
+class CourseSpec:
+    """Một dòng courses.csv đã kiểm tra. teaches giữ thứ tự, vì đó là thứ tự các chương."""
+
+    slug: str
+    title: str
+    level: CourseLevel
+    summary: str
+    teaches: list[str]
+    requires: list[str]
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
@@ -130,13 +194,160 @@ def _insert_accounts(session: Session, passwords: dict[str, str]) -> list[str]:
     return list(session.execute(stmt).scalars())
 
 
+def _topic_list(value: str) -> list[str]:
+    return [slug for slug in value.split(";") if slug]
+
+
+def _parse_courses(rows: list[dict[str, str]], topic_names: dict[str, str]) -> list[CourseSpec]:
+    """Kiểm tra hết courses.csv trước khi ghi bất cứ gì, như với mật khẩu."""
+    levels = {level.value for level in CourseLevel}
+    specs: list[CourseSpec] = []
+    seen: set[str] = set()
+    for line, row in enumerate(rows, start=2):  # dòng 1 là tiêu đề cột
+        slug = row["slug"]
+        teaches, requires = _topic_list(row["teaches"]), _topic_list(row["requires"])
+        if slug in seen:
+            raise SeedError(f"courses.csv dòng {line}: khoá {slug} xuất hiện hai lần")
+        if row["level"] not in levels:
+            raise SeedError(f"courses.csv dòng {line}: level {row['level']} không hợp lệ")
+        if not teaches:
+            raise SeedError(f"courses.csv dòng {line}: khoá {slug} chưa dạy topic nào")
+        for topic in teaches + requires:
+            if topic not in topic_names:
+                raise SeedError(f"courses.csv dòng {line}: topic {topic} không có trong topics.csv")
+        if len(set(teaches)) < len(teaches) or set(teaches) & set(requires):
+            raise SeedError(f"courses.csv dòng {line}: một topic chỉ được ghi một lần trong khoá")
+        seen.add(slug)
+        specs.append(
+            CourseSpec(
+                slug, row["title"], CourseLevel(row["level"]), row["summary"], teaches, requires
+            )
+        )
+    return specs
+
+
+def _add_chapter(
+    session: Session, course: Course, position: int, topic_id: int, topic_name: str
+) -> None:
+    """Một chương từ template: các bài, mỗi bài một học liệu chữ, rồi quiz cuối chương."""
+    fields = {"topic": topic_name, "course": course.title}
+    chapter = Chapter(course_id=course.id, position=position, title=topic_name)
+    session.add(chapter)
+    session.flush()
+
+    for lesson_position, (title, summary, body) in enumerate(LESSON_TEMPLATES, start=1):
+        lesson = Lesson(
+            chapter_id=chapter.id,
+            position=lesson_position,
+            title=title.format(**fields),
+            summary=summary.format(**fields),
+        )
+        session.add(lesson)
+        session.flush()
+        session.add(
+            Material(
+                lesson_id=lesson.id,
+                position=1,
+                kind=MaterialKind.TEXT,
+                title="Reading",
+                body=body.format(**fields),
+            )
+        )
+
+    quiz = Assessment(
+        course_id=course.id,
+        chapter_id=chapter.id,
+        kind=AssessmentKind.QUIZ,
+        title=QUIZ_TITLE.format(**fields),
+        instructions=QUIZ_INSTRUCTIONS.format(**fields),
+        is_published=True,
+    )
+    session.add(quiz)
+    session.flush()
+
+    for question_position, (kind, prompt, correct) in enumerate(QUESTION_TEMPLATES, start=1):
+        question = Question(
+            assessment_id=quiz.id,
+            position=question_position,
+            kind=kind,
+            prompt=prompt.format(**fields),
+            points=1,
+            explanation=f"Generated sample question. Correct: {', '.join(correct)}.",
+        )
+        session.add(question)
+        session.flush()
+        session.add_all(
+            QuestionOption(
+                question_id=question.id,
+                position=option_position,
+                text=f"Option {label}",
+                is_correct=label in correct,
+            )
+            for option_position, label in enumerate(OPTION_LABELS, start=1)
+        )
+        session.add(QuestionTopic(question_id=question.id, topic_id=topic_id))
+
+
+def _insert_courses(
+    session: Session,
+    specs: list[CourseSpec],
+    topic_ids: dict[str, int],
+    topic_names: dict[str, str],
+) -> list[str]:
+    """Trả về slug của những khoá vừa tạo. Khoá đã có không bị đụng tới, kể cả nội dung bên trong.
+
+    Giảng viên chủ khoá là tài khoản giảng viên thử, và mọi khoá được xuất bản ngay.
+    """
+    instructor_email = next(
+        email for email, _, role, _ in TRIAL_ACCOUNTS if role == Role.INSTRUCTOR
+    )
+    instructor_id = session.scalars(select(User.id).where(User.email == instructor_email)).one()
+    existing = set(
+        session.scalars(select(Course.slug).where(Course.slug.in_([spec.slug for spec in specs])))
+    )
+    now = datetime.now(UTC)
+    created: list[str] = []
+    for spec in specs:
+        if spec.slug in existing:
+            continue
+        course = Course(
+            instructor_id=instructor_id,
+            slug=spec.slug,
+            title=spec.title,
+            summary=spec.summary,
+            level=spec.level,
+            status=CourseStatus.PUBLISHED,
+            published_at=now,
+        )
+        session.add(course)
+        session.flush()
+        session.add_all(
+            CourseTopic(course_id=course.id, topic_id=topic_ids[slug], role=role)
+            for role, slugs in (
+                (TopicRole.TEACHES, spec.teaches),
+                (TopicRole.REQUIRES, spec.requires),
+            )
+            for slug in slugs
+        )
+        for position, slug in enumerate(spec.teaches, start=1):
+            _add_chapter(session, course, position, topic_ids[slug], topic_names[slug])
+        created.append(spec.slug)
+    return created
+
+
 def seed(session: Session, seed_dir: Path = SEED_DIR) -> SeedReport:
     """Ghi vào session nhưng không commit, để người gọi quyết định."""
     passwords = _trial_passwords()
-    topic_ids = _upsert_topics(session, _read_csv(seed_dir / "topics.csv"))
+    topic_rows = _read_csv(seed_dir / "topics.csv")
+    topic_names = {row["slug"]: row["name"] for row in topic_rows}
+    courses = _parse_courses(_read_csv(seed_dir / "courses.csv"), topic_names)
+    topic_ids = _upsert_topics(session, topic_rows)
     goals, goal_topics = _upsert_goals(session, _read_csv(seed_dir / "goals.csv"), topic_ids)
-    created = _insert_accounts(session, passwords)
-    return SeedReport(len(topic_ids), goals, goal_topics, created)
+    created_accounts = _insert_accounts(session, passwords)
+    created_courses = _insert_courses(session, courses, topic_ids, topic_names)
+    return SeedReport(
+        len(topic_ids), goals, goal_topics, created_accounts, len(courses), created_courses
+    )
 
 
 def main() -> None:
@@ -147,8 +358,10 @@ def main() -> None:
             sys.exit(f"Seed dừng, database chưa đổi gì: {error}")
         session.commit()
     kept = len(TRIAL_ACCOUNTS) - len(report.created_accounts)
+    kept_courses = report.courses - len(report.created_courses)
     print(f"Đã nạp {report.topics} topic, {report.goals} mục tiêu, {report.goal_topics} cặp")
     print(f"Tài khoản thử: tạo mới {len(report.created_accounts)}, giữ nguyên {kept}")
+    print(f"Khoá học mẫu: tạo mới {len(report.created_courses)}, giữ nguyên {kept_courses}")
 
 
 if __name__ == "__main__":
