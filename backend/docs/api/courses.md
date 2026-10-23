@@ -8,13 +8,13 @@ Owner: backend, courses and enrolment. Written to the rules in [`../api-conventi
 |---|---|---|---|---|---|
 | `GET` | `/api/topics` | `public` | Nothing | 200 list of `TopicOut`, ordered by `id` | None |
 | `GET` | `/api/courses` | `public` | Query: `page`, `page_size`, `q` (title or summary contains), `topic` (topic `slug` with role `teaches`), `level`, `sort` (`-published_at`, `title`, `-created_at`) | 200 `Page[CourseOut]`, default order `-published_at, id`, only `published` courses | 422 `validation_error` |
-| `GET` | `/api/courses/{course_id}` | `public` | Nothing (optional `Authorization` header) | 200 `CourseDetailOut` | 404 `not_found` |
+| `GET` | `/api/courses/{course_id}` | `public` | Nothing (optional `Authorization` header) | 200 `CourseDetailOut` | 401 `invalid_token` (only when a token is sent); 403 `account_suspended` (only when a token is sent); 404 `not_found`; 422 `validation_error` |
 
 `GET /api/topics` is not paginated (see section 8 of the conventions): topics are seeded by the team and used by the catalogue filter, the course authoring form, and the quiz question editor.
 
 `GET /api/courses` serves both the learner catalogue screen (area 2) and the candidate pool for the recommender (area 6), because every `CourseOut` carries its `teaches` and `requires` topic tags with weights.
 
-`GET /api/courses/{course_id}` returns a `published` course to anyone. If the course is `draft` or `unpublished`, only its owning instructor (`course.instructor_id == user.id`) or an `admin` receives 200; everyone else receives `404 not_found` so that drafts remain invisible to learners (section 7 of the conventions).
+`GET /api/courses/{course_id}` returns a `published` course to anyone. If the course is `draft` or `unpublished`, only its owning instructor (`course.instructor_id == user.id`) or an `admin` receives 200; everyone else receives `404 not_found` so that drafts remain invisible to learners (section 7 of the conventions). A request without a token is a guest. A token that is sent must be valid: a bad one is `401 invalid_token` and a suspended account is `403 account_suspended`, the same as on every other route, instead of being silently treated as a guest. A missing course and a hidden course give the identical `404`, so nobody can probe which drafts exist.
 
 ## Authoring and administration
 
@@ -23,23 +23,29 @@ Owner: backend, courses and enrolment. Written to the rules in [`../api-conventi
 | `GET` | `/api/me/courses` | `instructor, admin` | Query: `page`, `page_size`, `q`, `status`, `level`, `sort` (`-updated_at`, `-created_at`, `title`) | 200 `Page[CourseOut]`, courses where `instructor_id == user.id`, default order `-updated_at, id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`; 422 `validation_error` |
 | `GET` | `/api/admin/courses` | `admin` | Query: `page`, `page_size`, `q`, `status`, `level`, `instructor_id` | 200 `Page[CourseAdminOut]`, ordered by `id`, includes enrolment and completion counts | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`; 422 `validation_error` |
 | `POST` | `/api/courses` | `instructor, admin` | Body `CourseCreate` | 201 `CourseDetailOut` (`status` starts as `draft`, `instructor_id` set from token) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`; 409 `slug_taken`; 422 `validation_error`, `unknown_topic` |
-| `PATCH` | `/api/courses/{course_id}` | `instructor (owner), admin` | Body `CourseUpdate` | 200 `CourseDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `slug_taken`; 422 `validation_error`, `unknown_topic` |
+| `PATCH` | `/api/courses/{course_id}` | `instructor (owner), admin` | Body `CourseUpdate` | 200 `CourseDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `slug_taken`; 422 `validation_error`, `unknown_topic`, `not_an_instructor` |
 | `DELETE` | `/api/courses/{course_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `course_has_enrolments` |
 | `POST` | `/api/courses/{course_id}/publish` | `instructor (owner), admin` | Nothing | 200 `CourseDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `already_published`, `empty_course` |
 | `POST` | `/api/courses/{course_id}/unpublish` | `instructor (owner), admin` | Nothing | 200 `CourseDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `not_published` |
 | `POST` | `/api/courses/{course_id}/chapters` | `instructor (owner), admin` | Body `ChapterCreate` | 201 `ChapterOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error` |
 | `PATCH` | `/api/chapters/{chapter_id}` | `instructor (owner), admin` | Body `ChapterUpdate` | 200 `ChapterOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error` |
-| `DELETE` | `/api/chapters/{chapter_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found` |
+| `DELETE` | `/api/chapters/{chapter_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `course_has_enrolments` |
 | `POST` | `/api/chapters/{chapter_id}/lessons` | `instructor (owner), admin` | Body `LessonCreate` | 201 `LessonDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error` |
 | `PATCH` | `/api/lessons/{lesson_id}` | `instructor (owner), admin` | Body `LessonUpdate` | 200 `LessonDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error` |
-| `DELETE` | `/api/lessons/{lesson_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found` |
+| `DELETE` | `/api/lessons/{lesson_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `course_has_enrolments` |
 | `POST` | `/api/lessons/{lesson_id}/materials` | `instructor (owner), admin` | Body `MaterialCreate` | 201 `MaterialOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error`, `invalid_material_content` |
 | `PATCH` | `/api/materials/{material_id}` | `instructor (owner), admin` | Body `MaterialUpdate` | 200 `MaterialOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error`, `invalid_material_content` |
-| `DELETE` | `/api/materials/{material_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found` |
+| `DELETE` | `/api/materials/{material_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `course_has_enrolments` |
 
 Publishing requires at least one chapter containing at least one lesson with at least one material (`409 empty_course` otherwise). First publication sets `published_at` to the current UTC timestamp; republishing an `unpublished` course keeps the original `published_at` or sets it if null.
 
-Deleting a course is only allowed when no learner has ever enrolled in it (`409 course_has_enrolments`). Once a course has enrolments, the instructor or administrator hides it with `POST /api/courses/{course_id}/unpublish` so that learner history and recommender data remain intact.
+Deleting a course, or any chapter, lesson or material inside it, is only allowed when no learner has ever enrolled in the course (`409 course_has_enrolments`). The rows that record learner progress cascade from lessons, so a delete after enrolment would erase `lesson_progress`, reset `last_lesson_id` to `null` and leave `enrolments.status = "completed"` untouched with nothing to back it. Once a course has enrolments, the instructor or administrator hides it with `POST /api/courses/{course_id}/unpublish`, and fixes content with `PATCH` instead of deleting it.
+
+Adding a chapter, lesson or material to a course that has enrolments is allowed. An enrolment that is already `completed` stays `completed`, because `completed_at` records a fact that happened; `total_lessons` and `completed_lesson_ids` in `EnrolmentOut` let the frontend show that new lessons exist. A learner who was `active` finishes the new lessons before the course completes.
+
+`position` is unique inside its parent (`UNIQUE (course_id, position)` and the like in the data model). Swapping two chapters therefore takes three `PATCH` calls: move the first to a free position, move the second into the first's old position, then move the first into the second's old position. The same goes for lessons and materials. Moving a lesson to another chapter is not supported; delete and re-create it before the course has enrolments.
+
+Changing `instructor_id` is for administrators only. The new owner must be an existing account with role `instructor` and status `active`; anything else is `422 not_an_instructor`, which also covers a suspended instructor.
 
 Administrative actions on courses write one row to `audit_logs` (`target_type = "course"`, `target_id = course.id`):
 
@@ -47,25 +53,27 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 |---|---|---|
 | Administrator unpublishes a course | `course.unpublish` | `{}` |
 | Administrator changes `instructor_id` via `PATCH /api/courses/{course_id}` | `course.reassign` | `{"from": <old_instructor_id>, "to": <new_instructor_id>}` |
+| Administrator deletes a course | `course.delete` | `{"slug": "<slug>", "title": "<title>"}`, kept here because the course row is gone |
 
 ## Enrolment, lesson player and progress
 
 | Method | Path | Roles | Request | Response | Errors |
 |---|---|---|---|---|---|
 | `GET` | `/api/me/enrolments` | `signed in` | Query: `page`, `page_size`, `status` (`active`, `completed`, `left`) | 200 `Page[EnrolmentOut]`, ordered by `-enrolled_at, id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 422 `validation_error` |
-| `GET` | `/api/courses/{course_id}/enrolment` | `signed in` | Nothing | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found` (not enrolled or course does not exist) |
+| `GET` | `/api/courses/{course_id}/enrolment` | `signed in` | Nothing | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found` (course does not exist); 409 `not_enrolled` |
 | `POST` | `/api/courses/{course_id}/enrol` | `signed in` | Nothing | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found` (course missing or not `published`); 409 `already_enrolled` |
 | `POST` | `/api/courses/{course_id}/leave` | `signed in` | Nothing | 200 `EnrolmentOut` (`status` becomes `left`) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled`, `course_already_completed` |
-| `PATCH` | `/api/courses/{course_id}/enrolment` | `signed in` | Body `EnrolmentUpdate` | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `not_enrolled`, `prerequisite_lesson_incomplete`; 404 `not_found`; 422 `validation_error`, `lesson_not_in_course` |
-| `GET` | `/api/lessons/{lesson_id}` | `signed in` | Nothing | 200 `LessonDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `not_enrolled`, `prerequisite_lesson_incomplete`; 404 `not_found` |
-| `POST` | `/api/lessons/{lesson_id}/complete` | `signed in` | Nothing | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `not_enrolled`, `prerequisite_lesson_incomplete`; 404 `not_found` |
+| `PATCH` | `/api/courses/{course_id}/enrolment` | `signed in` | Body `EnrolmentUpdate` | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled`; 422 `validation_error`, `lesson_not_in_course` |
+| `GET` | `/api/lessons/{lesson_id}` | `signed in` | Nothing | 200 `LessonDetailOut`, read only | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled` |
+| `POST` | `/api/lessons/{lesson_id}/complete` | `signed in` | Nothing | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled` |
 
-### Enrolment and sequential learning rules
+### Enrolment and lesson order rules
 
-1. **Single enrolment row per learner and course:** `enrolments` has a unique constraint on `(user_id, course_id)`. Calling `POST /api/courses/{course_id}/enrol` for the first time inserts a row with `status = "active"`, `enrolled_at = now()`, and `last_lesson_id` pointing at the first lesson of the course (ordered by `chapter.position, lesson.position`, or `null` if none). Calling `POST /api/courses/{course_id}/leave` sets `status = "left"` while keeping all `lesson_progress` rows. Calling `POST /api/courses/{course_id}/enrol` again after leaving sets `status` back to `"active"` (or `"completed"` if every lesson in the course is already completed) and keeps the saved progress and `last_lesson_id`. Calling `enrol` when `status` is already `"active"` or `"completed"` returns `409 already_enrolled`.
-2. **Sequential lesson access:** Lessons inside a course are ordered by `(chapter.position, lesson.position)`. For a learner (`status` in `active`, `completed`), reading a lesson (`GET /api/lessons/{lesson_id}`), setting `last_lesson_id` (`PATCH /api/courses/{course_id}/enrolment`), or completing a lesson (`POST /api/lessons/{lesson_id}/complete`) requires every earlier lesson in that course order to have a row in `lesson_progress`. Otherwise the API refuses with `403 prerequisite_lesson_incomplete`. The course's owning instructor and any administrator bypass the enrolment and sequential checks on `GET /api/lessons/{lesson_id}` so they can preview any lesson.
-3. **Resume position (`last_lesson_id`):** Whenever an enrolled learner calls `GET /api/lessons/{lesson_id}`, the API updates `enrolments.last_lesson_id = lesson_id`. When the learner calls `POST /api/lessons/{lesson_id}/complete`, the API records `(enrolment_id, lesson_id)` in `lesson_progress` (idempotent if already completed) and advances `last_lesson_id` to the next uncompleted lesson in course order, or keeps `lesson_id` if it is the last lesson.
-4. **Course completion:** When `POST /api/lessons/{lesson_id}/complete` results in every lesson of the course being present in `lesson_progress`, the API sets `enrolments.status = "completed"` and `enrolments.completed_at = now()` in the same transaction. The frontend uses `status == "completed"` on the returned `EnrolmentOut` to open the course completion screen and request post-course recommendations.
+1. **Single enrolment row per learner and course:** `enrolments` has a unique constraint on `(user_id, course_id)`. Calling `POST /api/courses/{course_id}/enrol` for the first time inserts a row with `status = "active"`, `enrolled_at = now()`, and `last_lesson_id` pointing at the first lesson of the course (ordered by `chapter.position, lesson.position`, or `null` if none). Calling `POST /api/courses/{course_id}/leave` sets `status = "left"` while keeping all `lesson_progress` rows. Calling `enrol` again after leaving sets `status` back to `"active"` (or `"completed"` if every lesson in the course is already completed) and keeps the saved progress and `last_lesson_id`. Calling `enrol` when `status` is already `"active"` or `"completed"` returns `409 already_enrolled`.
+2. **Ordered content, not locked content:** the brief asks for "content in order" (section 4.3). The API reads that as content that is arranged in order, not content that is locked until the previous lesson is done, because the proposal has no such rule. Lessons are ordered by `(chapter.position, lesson.position)`; `LessonDetailOut` carries `prev_lesson_id` and `next_lesson_id` for the previous and next buttons, and the syllabus in `CourseDetailOut` is listed in the same order. A learner whose enrolment is `active` or `completed` may open any lesson of the course and mark any lesson complete, in any order. Anyone not enrolled gets `409 not_enrolled` on the lesson routes, including a learner whose enrolment is `left`. The owning instructor and any administrator may read any lesson without enrolling, to preview it.
+3. **Resume position (`last_lesson_id`):** exactly two things write this column. `enrol` sets it to the first lesson, and `PATCH /api/courses/{course_id}/enrolment` sets it to the lesson in the body, which must belong to the course (`422 lesson_not_in_course` otherwise). The frontend calls the `PATCH` when the learner opens a lesson. `GET /api/lessons/{lesson_id}` never writes, so a preview by an instructor or a browser prefetch cannot move a learner's place. `POST /api/lessons/{lesson_id}/complete` does not move it either.
+4. **Completing a lesson:** `POST /api/lessons/{lesson_id}/complete` records `(enrolment_id, lesson_id)` in `lesson_progress`, and does nothing if the row exists, so calling it twice is safe.
+5. **Course completion:** when that call leaves every lesson of the course present in `lesson_progress`, the API sets `enrolments.status = "completed"` and `enrolments.completed_at = now()` in the same transaction. The frontend uses `status == "completed"` on the returned `EnrolmentOut` to open the course completion screen and request post-course recommendations.
 
 ## Schemas
 
@@ -121,7 +129,7 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | `slug` | string | no | |
 | `title` | string | no | |
 | `level` | `beginner`, `intermediate` or `advanced` | no | |
-| `topic_slugs` | list of strings | no | Prerequisite topic slugs this course teaches |
+| `topic_slugs` | list of strings | no | The `requires` topics of the course being viewed that this course teaches, so the page can say which prerequisite each listed course covers |
 
 `CourseDetailOut`
 
@@ -296,4 +304,4 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `last_lesson_id` | integer | no | Must belong to the course and have all earlier lessons completed |
+| `last_lesson_id` | integer | no | Must belong to the course, otherwise `422 lesson_not_in_course` |
