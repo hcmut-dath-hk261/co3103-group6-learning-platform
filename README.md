@@ -196,7 +196,7 @@ npm install
 npm run dev
 ```
 
-The Vite dev server forwards `/api` to `http://localhost:8000`.
+The Vite dev server forwards `/api` to `http://localhost:8000`. Registration and sign in go to the real backend. To try the screens with no backend running, start with `VITE_AUTH_API_MODE=mock npm run dev`, which keeps accounts in the browser's local storage only.
 
 ### Checks CI runs on every pull request
 

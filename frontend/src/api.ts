@@ -38,8 +38,8 @@ type MockAccount = {
 
 const MOCK_ACCOUNTS_KEY = 'co3103.mock.accounts'
 const MOCK_ITERATIONS = 120_000
-// Use the API-shaped local adapter until the backend auth routes are available.
-const useMockAuth = import.meta.env.VITE_AUTH_API_MODE !== 'api'
+// The backend auth routes are the default. Set VITE_AUTH_API_MODE=mock to try the screens without a backend.
+const useMockAuth = import.meta.env.VITE_AUTH_API_MODE === 'mock'
 
 function readMockAccounts(): MockAccount[] {
   try {
