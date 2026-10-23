@@ -61,6 +61,23 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def get_optional_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    session: Annotated[Session, Depends(get_session)],
+) -> User | None:
+    """Cho route public mà người đăng nhập thấy nhiều hơn khách, ví dụ giảng viên xem khoá nháp.
+
+    Không gửi token thì là khách (None). Đã gửi token thì token phải hợp lệ, sai thì 401 như mọi
+    route khác, để lỗi không bị nuốt rồi biến thành "không thấy gì".
+    """
+    if credentials is None:
+        return None
+    return get_current_user(credentials, session)
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
 def require_role(*roles: Role) -> Callable[[User], User]:
     """Dependency chỉ cho các vai trò liệt kê đi qua, trả về người đang gọi."""
 
