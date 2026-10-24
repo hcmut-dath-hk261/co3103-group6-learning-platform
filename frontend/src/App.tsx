@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, fetchGoals, fetchHealth, type Goal, type Health } from './api'
 import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
+import LearnerScreens from './LearnerScreens'
 
 function HomePage() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -173,47 +174,6 @@ function RegisterPage() {
   )
 }
 
-function LearnerLayout({ children }: { children: ReactNode }) {
-  const { user, signOut } = useAuth()
-  const { navigate } = useRouter()
-
-  function handleSignOut() {
-    signOut()
-    navigate('/')
-  }
-
-  return (
-    <div className="learner-shell">
-      <header className="learner-header">
-        <Link className="brand" to="/dashboard">CO3103 · Group 6</Link>
-        <nav aria-label="Learner navigation">
-          <Link to="/dashboard">Dashboard</Link>
-          <button className="text-button" type="button" onClick={handleSignOut}>Sign out</button>
-        </nav>
-      </header>
-      <main className="learner-content">{children}</main>
-      <footer className="learner-footer">Signed in as {user?.email}</footer>
-    </div>
-  )
-}
-
-function DashboardPage() {
-  const { user } = useAuth()
-  const [goals, setGoals] = useState<Goal[]>([])
-  useEffect(() => { fetchGoals().then(setGoals).catch(() => undefined) }, [])
-  const selectedGoal = goals.find((goal) => goal.id === user?.goal_id)?.title
-  return (
-    <LearnerLayout>
-      <section className="dashboard-card">
-        <p className="eyebrow">Learner dashboard</p>
-        <h1>Welcome, {user?.full_name}</h1>
-        <p>Your learning goal</p>
-        <strong>{selectedGoal ?? (user?.goal_id != null ? `Goal #${user.goal_id}` : 'No goal selected')}</strong>
-      </section>
-    </LearnerLayout>
-  )
-}
-
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
   const { navigate } = useRouter()
@@ -231,9 +191,9 @@ function AppRoutes() {
   const { user } = useAuth()
 
   if (pathname === '/' || pathname === '') return <HomePage />
-  if (pathname === '/login') return user ? <ProtectedRoute><DashboardPage /></ProtectedRoute> : <LoginPage />
-  if (pathname === '/register') return user ? <ProtectedRoute><DashboardPage /></ProtectedRoute> : <RegisterPage />
-  if (pathname === '/dashboard') return <ProtectedRoute><DashboardPage /></ProtectedRoute>
+  if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <LoginPage />
+  if (pathname === '/register') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <RegisterPage />
+  if (pathname === '/dashboard' || pathname === '/catalog' || pathname.startsWith('/courses/')) return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
   return <main className="centered-message"><h1>Page not found</h1><Link to="/">Return home</Link></main>
 }
 
