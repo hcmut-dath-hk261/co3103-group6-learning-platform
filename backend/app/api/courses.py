@@ -6,16 +6,27 @@ danh làm ở #37 và #38.
 
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.auth import OptionalUser
+from app.auth import CurrentUser, OptionalUser
 from app.db import get_session
 from app.errors import ApiError
-from app.models.courses import Chapter, Course, CourseStatus, Lesson, Material
+from app.models.courses import (
+    Chapter,
+    Course,
+    CourseStatus,
+    Enrolment,
+    EnrolmentStatus,
+    Lesson,
+    LessonProgress,
+    Material,
+    MaterialKind,
+)
 from app.models.recommender import CourseTopic, Topic, TopicRole
 from app.models.users import Role, User
 from app.pagination import Page, paginate
@@ -26,7 +37,12 @@ from app.schemas.courses import (
     CourseOut,
     CourseSummaryOut,
     CourseTopicOut,
+    EnrolmentListParams,
+    EnrolmentOut,
+    EnrolmentUpdate,
+    LessonDetailOut,
     LessonOut,
+    MaterialOut,
     TopicOut,
 )
 
@@ -191,7 +207,7 @@ def _syllabus(session: Session, course_id: int) -> list[ChapterOut]:
         .distinct()
         .order_by(Material.lesson_id, Material.kind)
     ).all()
-    kinds: dict[int, list] = defaultdict(list)
+    kinds: dict[int, list[MaterialKind]] = defaultdict(list)
     for lesson_id, kind in kinds_rows:
         kinds[lesson_id].append(kind)
     by_chapter: dict[int, list[LessonOut]] = defaultdict(list)
@@ -238,3 +254,369 @@ def read_course(
         prerequisite_courses=_prerequisite_courses(session, course, card.topics),
         chapters=_syllabus(session, course.id),
     )
+
+
+def _course_lessons(session: Session, course_id: int) -> Sequence[Lesson]:
+    """Các bài học của khoá học theo thứ tự hiển thị: chapter.position, lesson.position."""
+    return session.scalars(
+        select(Lesson)
+        .join(Chapter, Chapter.id == Lesson.chapter_id)
+        .where(Chapter.course_id == course_id)
+        .order_by(Chapter.position, Lesson.position, Lesson.id)
+    ).all()
+
+
+def _build_enrolment_out(
+    session: Session,
+    enrolment: Enrolment,
+    course_cards: dict[int, CourseOut] | None = None,
+) -> EnrolmentOut:
+    """Tạo schema EnrolmentOut đầy đủ gồm thẻ khoá học, danh sách bài đã học và tổng số bài."""
+    if course_cards is None or enrolment.course_id not in course_cards:
+        course = session.get(Course, enrolment.course_id)
+        if course is None:
+            raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Course not found")
+        card = _course_cards(session, [course])[0]
+    else:
+        card = course_cards[enrolment.course_id]
+
+    completed_ids = list(
+        session.scalars(
+            select(LessonProgress.lesson_id)
+            .where(LessonProgress.enrolment_id == enrolment.id)
+            .order_by(LessonProgress.lesson_id)
+        ).all()
+    )
+
+    total_lessons = (
+        session.scalar(
+            select(func.count(Lesson.id))
+            .join(Chapter, Chapter.id == Lesson.chapter_id)
+            .where(Chapter.course_id == enrolment.course_id)
+        )
+        or 0
+    )
+
+    return EnrolmentOut(
+        id=enrolment.id,
+        user_id=enrolment.user_id,
+        course_id=enrolment.course_id,
+        course=card,
+        status=enrolment.status,
+        enrolled_at=enrolment.enrolled_at,
+        completed_at=enrolment.completed_at,
+        last_lesson_id=enrolment.last_lesson_id,
+        completed_lesson_ids=completed_ids,
+        total_lessons=total_lessons,
+    )
+
+
+def _batch_enrolments_out(session: Session, enrolments: Sequence[Enrolment]) -> list[EnrolmentOut]:
+    """Chuyển một danh sách Enrolment thành EnrolmentOut không bị N+1 truy vấn."""
+    if not enrolments:
+        return []
+
+    course_ids = list({e.course_id for e in enrolments})
+    courses = session.scalars(select(Course).where(Course.id.in_(course_ids))).all()
+    course_cards = {c.id: c for c in _course_cards(session, courses)}
+
+    enrolment_ids = [e.id for e in enrolments]
+    progress_rows = session.execute(
+        select(LessonProgress.enrolment_id, LessonProgress.lesson_id)
+        .where(LessonProgress.enrolment_id.in_(enrolment_ids))
+        .order_by(LessonProgress.enrolment_id, LessonProgress.lesson_id)
+    ).all()
+    completed_map: dict[int, list[int]] = defaultdict(list)
+    for eid, lid in progress_rows:
+        completed_map[eid].append(lid)
+
+    count_rows = session.execute(
+        select(Chapter.course_id, func.count(Lesson.id))
+        .join(Lesson, Lesson.chapter_id == Chapter.id)
+        .where(Chapter.course_id.in_(course_ids))
+        .group_by(Chapter.course_id)
+    ).all()
+    total_map: dict[int, int] = dict(count_rows)
+
+    return [
+        EnrolmentOut(
+            id=e.id,
+            user_id=e.user_id,
+            course_id=e.course_id,
+            course=course_cards[e.course_id],
+            status=e.status,
+            enrolled_at=e.enrolled_at,
+            completed_at=e.completed_at,
+            last_lesson_id=e.last_lesson_id,
+            completed_lesson_ids=completed_map.get(e.id, []),
+            total_lessons=total_map.get(e.course_id, 0),
+        )
+        for e in enrolments
+    ]
+
+
+# ---------- Enrolment, lesson player and progress (#37) ----------
+
+
+@router.get("/me/enrolments", response_model=Page[EnrolmentOut])
+def list_my_enrolments(
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+    params: Annotated[EnrolmentListParams, Query()],
+) -> dict:
+    stmt = select(Enrolment).where(Enrolment.user_id == user.id)
+    if params.status is not None:
+        stmt = stmt.where(Enrolment.status == params.status)
+    page = paginate(session, stmt.order_by(Enrolment.enrolled_at.desc(), Enrolment.id), params)
+    page["items"] = _batch_enrolments_out(session, page["items"])
+    return page
+
+
+@router.get("/courses/{course_id}/enrolment", response_model=EnrolmentOut)
+def read_course_enrolment(
+    course_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+) -> EnrolmentOut:
+    course = session.get(Course, course_id)
+    if course is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Course not found")
+
+    enrolment = session.scalar(
+        select(Enrolment).where(Enrolment.user_id == user.id, Enrolment.course_id == course_id)
+    )
+    if enrolment is None or enrolment.status == EnrolmentStatus.LEFT:
+        raise ApiError(status.HTTP_409_CONFLICT, "not_enrolled", "Not enrolled in this course")
+
+    return _build_enrolment_out(session, enrolment)
+
+
+@router.post("/courses/{course_id}/enrol", response_model=EnrolmentOut)
+def enrol_course(
+    course_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+) -> EnrolmentOut:
+    course = session.get(Course, course_id)
+    if course is None or course.status != CourseStatus.PUBLISHED:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Course not found")
+
+    enrolment = session.scalar(
+        select(Enrolment).where(Enrolment.user_id == user.id, Enrolment.course_id == course_id)
+    )
+
+    if enrolment is not None:
+        if enrolment.status in (EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED):
+            raise ApiError(
+                status.HTTP_409_CONFLICT, "already_enrolled", "Already enrolled in this course"
+            )
+
+        # Rời khoá rồi ghi danh lại: giữ nguyên tiến độ cũ, phục hồi status
+        lessons = _course_lessons(session, course_id)
+        completed_ids = set(
+            session.scalars(
+                select(LessonProgress.lesson_id).where(LessonProgress.enrolment_id == enrolment.id)
+            ).all()
+        )
+        if lessons and len(lessons) == len(completed_ids):
+            enrolment.status = EnrolmentStatus.COMPLETED
+        else:
+            enrolment.status = EnrolmentStatus.ACTIVE
+        session.flush()
+        return _build_enrolment_out(session, enrolment)
+
+    # Ghi danh lần đầu: trỏ vị trí học tiếp vào bài học đầu tiên (nếu có)
+    lessons = _course_lessons(session, course_id)
+    first_lesson_id = lessons[0].id if lessons else None
+    enrolment = Enrolment(
+        user_id=user.id,
+        course_id=course_id,
+        status=EnrolmentStatus.ACTIVE,
+        enrolled_at=datetime.now(UTC),
+        last_lesson_id=first_lesson_id,
+    )
+    session.add(enrolment)
+    session.flush()
+    return _build_enrolment_out(session, enrolment)
+
+
+@router.post("/courses/{course_id}/leave", response_model=EnrolmentOut)
+def leave_course(
+    course_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+) -> EnrolmentOut:
+    course = session.get(Course, course_id)
+    if course is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Course not found")
+
+    enrolment = session.scalar(
+        select(Enrolment).where(Enrolment.user_id == user.id, Enrolment.course_id == course_id)
+    )
+    if enrolment is None or enrolment.status == EnrolmentStatus.LEFT:
+        raise ApiError(status.HTTP_409_CONFLICT, "not_enrolled", "Not enrolled in this course")
+
+    if enrolment.status == EnrolmentStatus.COMPLETED:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "course_already_completed", "Cannot leave a completed course"
+        )
+
+    enrolment.status = EnrolmentStatus.LEFT
+    session.flush()
+    return _build_enrolment_out(session, enrolment)
+
+
+@router.patch("/courses/{course_id}/enrolment", response_model=EnrolmentOut)
+def update_enrolment_resume_position(
+    course_id: int,
+    body: EnrolmentUpdate,
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+) -> EnrolmentOut:
+    course = session.get(Course, course_id)
+    if course is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Course not found")
+
+    enrolment = session.scalar(
+        select(Enrolment).where(Enrolment.user_id == user.id, Enrolment.course_id == course_id)
+    )
+    if enrolment is None or enrolment.status == EnrolmentStatus.LEFT:
+        raise ApiError(status.HTTP_409_CONFLICT, "not_enrolled", "Not enrolled in this course")
+
+    belongs = session.scalar(
+        select(
+            exists().where(
+                Lesson.id == body.last_lesson_id,
+                Lesson.chapter_id == Chapter.id,
+                Chapter.course_id == course_id,
+            )
+        )
+    )
+    if not belongs:
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "lesson_not_in_course",
+            "Lesson does not belong to this course",
+        )
+
+    enrolment.last_lesson_id = body.last_lesson_id
+    session.flush()
+    return _build_enrolment_out(session, enrolment)
+
+
+@router.get("/lessons/{lesson_id}", response_model=LessonDetailOut)
+def read_lesson(
+    lesson_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+) -> LessonDetailOut:
+    row = session.execute(
+        select(Lesson, Chapter, Course)
+        .join(Chapter, Chapter.id == Lesson.chapter_id)
+        .join(Course, Course.id == Chapter.course_id)
+        .where(Lesson.id == lesson_id)
+    ).first()
+    if row is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Lesson not found")
+
+    lesson, chapter, course = row
+
+    # Giảng viên chủ khoá và quản trị được xem trước kể cả khi chưa xuất bản và chưa ghi danh.
+    is_preview = _can_see_unpublished(user, course)
+    if not is_preview:
+        if course.status != CourseStatus.PUBLISHED:
+            raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Lesson not found")
+        enrolment = session.scalar(
+            select(Enrolment).where(
+                Enrolment.user_id == user.id,
+                Enrolment.course_id == course.id,
+                Enrolment.status.in_((EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED)),
+            )
+        )
+        if enrolment is None:
+            raise ApiError(status.HTTP_409_CONFLICT, "not_enrolled", "Not enrolled in this course")
+
+    materials = session.scalars(
+        select(Material).where(Material.lesson_id == lesson.id).order_by(Material.position)
+    ).all()
+
+    course_lessons = _course_lessons(session, course.id)
+    lesson_ids = [item.id for item in course_lessons]
+    idx = lesson_ids.index(lesson.id) if lesson.id in lesson_ids else -1
+    prev_id = lesson_ids[idx - 1] if idx > 0 else None
+    next_id = lesson_ids[idx + 1] if 0 <= idx < len(lesson_ids) - 1 else None
+
+    return LessonDetailOut(
+        id=lesson.id,
+        chapter_id=lesson.chapter_id,
+        course_id=course.id,
+        position=lesson.position,
+        title=lesson.title,
+        summary=lesson.summary,
+        materials=[MaterialOut.model_validate(m) for m in materials],
+        prev_lesson_id=prev_id,
+        next_lesson_id=next_id,
+    )
+
+
+@router.post("/lessons/{lesson_id}/complete", response_model=EnrolmentOut)
+def complete_lesson(
+    lesson_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+) -> EnrolmentOut:
+    row = session.execute(
+        select(Lesson, Chapter, Course)
+        .join(Chapter, Chapter.id == Lesson.chapter_id)
+        .join(Course, Course.id == Chapter.course_id)
+        .where(Lesson.id == lesson_id)
+    ).first()
+    if row is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Lesson not found")
+
+    lesson, chapter, course = row
+
+    if course.status != CourseStatus.PUBLISHED and not _can_see_unpublished(user, course):
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Lesson not found")
+
+    enrolment = session.scalar(
+        select(Enrolment).where(
+            Enrolment.user_id == user.id,
+            Enrolment.course_id == course.id,
+            Enrolment.status.in_((EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED)),
+        )
+    )
+    if enrolment is None:
+        raise ApiError(status.HTTP_409_CONFLICT, "not_enrolled", "Not enrolled in this course")
+
+    progress = session.get(LessonProgress, (enrolment.id, lesson.id))
+    if progress is None:
+        progress = LessonProgress(enrolment_id=enrolment.id, lesson_id=lesson.id)
+        session.add(progress)
+        session.flush()
+
+    total_lessons = (
+        session.scalar(
+            select(func.count(Lesson.id))
+            .join(Chapter, Chapter.id == Lesson.chapter_id)
+            .where(Chapter.course_id == course.id)
+        )
+        or 0
+    )
+    completed_count = (
+        session.scalar(
+            select(func.count(LessonProgress.lesson_id))
+            .join(Lesson, Lesson.id == LessonProgress.lesson_id)
+            .join(Chapter, Chapter.id == Lesson.chapter_id)
+            .where(LessonProgress.enrolment_id == enrolment.id, Chapter.course_id == course.id)
+        )
+        or 0
+    )
+
+    if total_lessons > 0 and completed_count == total_lessons:
+        if enrolment.status != EnrolmentStatus.COMPLETED:
+            enrolment.status = EnrolmentStatus.COMPLETED
+            enrolment.completed_at = datetime.now(UTC)
+            session.flush()
+
+    return _build_enrolment_out(session, enrolment)
