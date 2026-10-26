@@ -15,13 +15,14 @@ import styles from './LearnerScreens.module.css'
 function LearnerLayout({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth()
   const { navigate, pathname } = useRouter()
-  const isDashboard = pathname === '/dashboard'
+  const activePage = pathname === '/dashboard' ? 'dashboard' : pathname === '/catalog' ? 'catalog' : pathname === '/my-learning' ? 'learning' : ''
   return <div className={styles.shell}>
     <header className={styles.header}>
       <Link className={styles.brand} to="/dashboard"><span className={styles.brandMark}>C</span><span>CO3103 · Group 6</span></Link>
       <nav className={styles.nav} aria-label="Learner navigation">
-        <Link className={isDashboard ? styles.activeNav : ''} to="/dashboard">My learning</Link>
-        <Link className={!isDashboard ? styles.activeNav : ''} to="/catalog">Explore courses</Link>
+        <Link className={activePage === 'dashboard' ? styles.activeNav : ''} to="/dashboard">Dashboard</Link>
+        <Link className={activePage === 'catalog' ? styles.activeNav : ''} to="/catalog">Course Catalog</Link>
+        <Link className={activePage === 'learning' ? styles.activeNav : ''} to="/my-learning">My learning</Link>
       </nav>
       <div className={styles.profile}><span className={styles.avatar}>{(user?.full_name ?? 'L').slice(0, 1).toUpperCase()}</span><span className={styles.profileName}>{user?.full_name ?? 'Learner'}</span><button className={styles.signOut} type="button" onClick={() => { signOut(); navigate('/') }}>Sign out</button></div>
     </header>
@@ -209,22 +210,50 @@ function DashboardScreen() {
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    Promise.all([fetchMyEnrolments(), fetchRecommendations()]).then(([courses, batch]) => { if (active) { setEnrolments(courses); setRecommendations(batch.items.slice(0, 3)) } })
+    Promise.all([fetchMyEnrolments(), fetchRecommendations()]).then(([courses, batch]) => {
+      if (active) { setEnrolments(courses); setRecommendations(batch.items.slice(0, 3)) }
+    })
       .catch((cause: unknown) => { if (active) setError(cause instanceof ApiError ? cause.message : 'Some learning data could not be loaded.') })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
   const completion = (enrolment: Enrolment) => enrolment.total_lessons > 0 ? Math.round(enrolment.completed_lesson_ids.length / enrolment.total_lessons * 100) : 0
-  const defaultCourses = useMemo(() => [fallbackCourse(1), fallbackCourse(2), fallbackCourse(3)], [])
-  return <LearnerLayout><section className={styles.dashboardWelcome}><div><p className={styles.eyebrow}>YOUR LEARNING SPACE</p><h1>Welcome back, {user?.full_name?.split(' ')[0] ?? 'learner'} <span aria-hidden="true">✦</span></h1><p>Pick up where you left off or discover your next topic.</p></div><Button onClick={() => navigate('/catalog')}>Explore courses <span aria-hidden="true">→</span></Button></section>
+  const current = enrolments.find((item) => item.status === 'active')
+  const course = current?.course ?? (current ? fallbackCourse(current.course_id) : null)
+  const destination = current && course ? current.last_lesson_id ? `/courses/${course.id}/lessons/${current.last_lesson_id}` : `/courses/${course.id}` : ''
+  return <LearnerLayout><section className={styles.dashboardWelcome}><div><p className={styles.eyebrow}>DASHBOARD</p><h1>Welcome back, {user?.full_name?.split(' ')[0] ?? 'learner'}</h1><p>Continue the course you’re currently working on.</p></div><Button onClick={() => navigate('/catalog')}>Explore courses <span aria-hidden="true">→</span></Button></section>
     {error && <ErrorNotice message={error} />}
-    <div className={styles.dashboardColumns}><section className={styles.dashboardSection}><div className={styles.sectionTitle}><div><p className={styles.eyebrow}>KEEP YOUR MOMENTUM</p><h2>Continue learning</h2></div><Link to="/catalog">Browse all courses →</Link></div>
-      {loading ? <div className={styles.loadingPanel}>Loading your courses…</div> : enrolments.length ? <div className={styles.enrolledList}>{enrolments.map((enrolment) => { const next = enrolment.course ?? fallbackCourse(enrolment.course_id); const destination = enrolment.last_lesson_id ? `/courses/${next.id}/lessons/${enrolment.last_lesson_id}` : `/courses/${next.id}`; return <article key={enrolment.id} className={styles.enrolledCard}><div className={styles.enrolledArt}><span>{next.topics.find((topic) => topic.role === 'teaches')?.name.slice(0, 1) ?? 'C'}</span></div><div className={styles.enrolledInfo}><div className={styles.enrolledMeta}><span>{next.level}</span><span>{completion(enrolment)}% complete</span></div><h3>{next.title}</h3><div className={styles.progressTrack}><span style={{ width: `${completion(enrolment)}%` }} /></div><Button variant="secondary" onClick={() => navigate(destination)}>Continue course →</Button></div></article> })}</div> : <div className={styles.emptyState}><span className={styles.emptyIcon}>✦</span><h3>Your next chapter starts here</h3><p>Enroll in a course and it will show up in your learning space.</p><Button onClick={() => navigate('/catalog')}>Explore the catalog</Button></div>}
-      <div className={styles.quickCourses}><h3>Good places to start</h3><div>{defaultCourses.map((course) => <Link key={course.id} to={`/courses/${course.id}`}>{course.title}<span>→</span></Link>)}</div></div>
-    </section>
-    <aside className={styles.recommendPanel}><div className={styles.recommendHeading}><span className={styles.recommendIcon}>✦</span><div><p className={styles.eyebrow}>MADE FOR YOUR GOAL</p><h2>Recommended next</h2></div></div><p className={styles.recommendIntro}>A few ideas picked to support your learning journey.</p>
-      {loading ? <div className={styles.loadingPanel}>Finding your next courses…</div> : recommendations.length ? <div className={styles.recommendList}>{recommendations.map((item) => <article className={styles.recommendCard} key={`${item.rank}-${item.course_id}`}><span className={styles.rank}>0{item.rank}</span><div><h3>{item.title}</h3><p className={styles.reasonLabel}>WHY THIS COURSE</p><p>{item.reason}</p><Link to={`/courses/${item.course_id}`}>View course <span>→</span></Link></div></article>)}</div> : <div className={styles.recommendEmpty}>Complete a lesson or quiz and we’ll have more ideas for you.</div>}
+    <div className={styles.dashboardColumns}><section className={styles.dashboardSection}><div className={styles.sectionTitle}><div><p className={styles.eyebrow}>PICK UP WHERE YOU LEFT OFF</p><h2>Continue learning</h2></div><Link to="/my-learning">View all courses →</Link></div>
+      {loading ? <div className={styles.loadingPanel}>Loading your course…</div> : current && course ? <article className={styles.enrolledCard}><div className={styles.enrolledArt}><span>{course.topics.find((topic) => topic.role === 'teaches')?.name.slice(0, 1) ?? 'C'}</span></div><div className={styles.enrolledInfo}><div className={styles.enrolledMeta}><span>{course.level}</span><span>{completion(current)}% complete</span></div><h3>{course.title}</h3><div className={styles.progressTrack}><span style={{ width: `${completion(current)}%` }} /></div><Button variant="secondary" onClick={() => navigate(destination)}>Continue learning →</Button></div></article> : <div className={styles.emptyState}><span className={styles.emptyIcon}>✦</span><h3>No course in progress</h3><p>Choose a course from the catalog to start learning.</p><Button onClick={() => navigate('/catalog')}>Browse Course Catalog</Button></div>}
+    </section><aside className={styles.recommendPanel}><div className={styles.recommendHeading}><span className={styles.recommendIcon}>✦</span><div><p className={styles.eyebrow}>PERSONALIZED FOR YOU</p><h2>Recommended for you</h2></div></div><p className={styles.recommendIntro}>Courses chosen for your goals and latest topic scores.</p>
+      {loading ? <div className={styles.loadingPanel}>Finding your next courses…</div> : recommendations.length ? <div className={styles.recommendList}>{recommendations.map((item) => <article className={styles.recommendCard} key={`${item.rank}-${item.course_id}`}><span className={styles.rank}>0{item.rank}</span><div><p className={styles.reasonLabel}>{item.reason_topic.name}</p><h3>{item.title}</h3><p>{item.reason}</p><Link to={`/courses/${item.course_id}`}>View course <span>→</span></Link></div></article>)}</div> : <div className={styles.recommendEmpty}>Complete a lesson or quiz to get personalized course suggestions.</div>}
     </aside></div>
+  </LearnerLayout>
+}
+
+function MyLearningScreen() {
+  const { navigate } = useRouter()
+  const [enrolments, setEnrolments] = useState<Enrolment[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all')
+  useEffect(() => {
+    let active = true
+    fetchMyEnrolments().then((items) => { if (active) setEnrolments(items) })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof ApiError ? cause.message : 'Could not load your courses.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+  const visible = useMemo(() => enrolments.filter((item) => {
+    const matchesFilter = filter === 'all' || item.status === filter
+    const course = item.course ?? fallbackCourse(item.course_id)
+    return matchesFilter && course.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  }), [enrolments, filter, query])
+  const percent = (item: Enrolment) => item.total_lessons ? Math.round(item.completed_lesson_ids.length / item.total_lessons * 100) : 0
+  return <LearnerLayout><section className={styles.pageIntro}><p className={styles.eyebrow}>MY LEARNING</p><h1>My learning</h1><p>Your enrolled courses, progress, and next steps — all in one place.</p><p className={styles.learningCount}>{enrolments.length} courses · {enrolments.filter((item) => item.status === 'active').length} in progress · {enrolments.filter((item) => item.status === 'completed').length} completed</p></section>
+    <div className={styles.learningToolbar}><label className={styles.learningSearch}><span aria-hidden="true">⌕</span><input aria-label="Search your courses" placeholder="Search your courses" value={query} onChange={(event) => setQuery(event.target.value)} /></label><div className={styles.learningFilters} aria-label="Filter courses">{(['all', 'active', 'completed'] as const).map((value) => <button type="button" key={value} className={filter === value ? styles.selectedFilter : ''} onClick={() => setFilter(value)}>{value === 'active' ? 'In Progress' : value === 'all' ? 'All' : 'Completed'}</button>)}</div></div>
+    {error && <ErrorNotice message={error} />}{loading ? <div className={styles.loadingPanel}>Loading your courses…</div> : visible.length ? <div className={styles.learningList}>{visible.map((item) => { const course = item.course ?? fallbackCourse(item.course_id); const lesson = item.last_lesson_id; const destination = lesson ? `/courses/${course.id}/lessons/${lesson}` : `/courses/${course.id}`; return <article className={styles.learningCard} key={item.id}><div className={styles.learningCardMain}><div><h2>{course.title}</h2><p>{course.level} · {item.total_lessons} lessons</p></div><span className={`${styles.statusPill} ${item.status === 'active' ? styles.inProgressPill : styles.completedPill}`}>{item.status === 'active' ? 'In Progress' : 'Completed'}</span></div><p className={styles.learningProgress}>{item.completed_lesson_ids.length} of {item.total_lessons} lessons completed · {percent(item)}%</p><div className={styles.progressTrack}><span style={{ width: `${percent(item)}%` }} /></div><Button variant="secondary" onClick={() => navigate(destination)}>{item.status === 'active' ? 'Continue Learning →' : 'Review →'}</Button></article>})}</div> : <div className={styles.emptyState}><h3>{enrolments.length ? 'No matching courses' : 'No courses yet'}</h3><p>{enrolments.length ? 'Try a different search or filter.' : 'Enroll in a course from the catalog and it will appear here.'}</p></div>}
   </LearnerLayout>
 }
 
@@ -232,6 +261,7 @@ export default function LearnerScreens() {
   const { pathname } = useRouter()
   if (pathname === '/dashboard') return <DashboardScreen />
   if (pathname === '/catalog') return <CatalogScreen />
+  if (pathname === '/my-learning') return <MyLearningScreen />
   const lesson = /^\/courses\/(\d+)\/lessons\/(\d+)$/.exec(pathname)
   if (lesson) return <LessonScreen courseId={Number(lesson[1])} lessonId={Number(lesson[2])} />
   const quiz = /^\/courses\/(\d+)\/quiz\/(\d+)$/.exec(pathname)

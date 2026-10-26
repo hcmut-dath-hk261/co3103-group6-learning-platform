@@ -12,7 +12,7 @@ function HomePage() {
   }, [])
 
   return (
-    <AuthLayout title="Learn programming at your own pace" description="Sign in to continue learning, or create an account and choose a goal to get started."
+    <AuthLayout title="Learn programming at your own pace" description="Sign in to continue learning, or create an account and set a learning goal whenever you're ready."
       footer="CO3103 · Group 6">
         <div className="button-row">
           <Link className="button button-primary" to="/register">Create account</Link>
@@ -108,7 +108,6 @@ function RegisterPage() {
     setError('')
     setSubmitting(true)
     try {
-      if (goalId === null) return
       await signUp({ full_name: name, email, password, goal_id: goalId })
       navigate('/dashboard')
     } catch (cause) {
@@ -143,13 +142,17 @@ function RegisterPage() {
 
             <fieldset className="goal-fieldset">
               <legend>What do you want to achieve?</legend>
-              <p className="field-hint">Choose one programming goal.</p>
+              <p className="field-hint">Optional. You can choose a programming goal now or later.</p>
               <div className="goal-picker">
-                <button className="goal-picker-trigger" type="button" aria-expanded={goalListOpen} aria-controls="goal-options" disabled={goalsLoading || goals.length === 0} onClick={() => setGoalListOpen((open) => !open)}>
-                  <span>{goalsLoading ? 'Loading goals…' : goals.find((goal) => goal.id === goalId)?.title ?? 'Select one learning goal'}</span>
+                <button className="goal-picker-trigger" type="button" aria-expanded={goalListOpen} aria-controls="goal-options" disabled={goalsLoading} onClick={() => setGoalListOpen((open) => !open)}>
+                  <span>{goalsLoading ? 'Loading goals…' : goals.find((goal) => goal.id === goalId)?.title ?? 'No goal selected'}</span>
                   <span aria-hidden="true" className={`goal-picker-chevron${goalListOpen ? ' is-open' : ''}`}>⌄</span>
                 </button>
                 {goalListOpen && <div className="goal-options" id="goal-options" role="radiogroup" aria-label="Programming goals">
+                  <label className={`goal-option${goalId === null ? ' is-selected' : ''}`}>
+                    <input type="radio" name="goal_id" value="" checked={goalId === null} onChange={() => { setGoalId(null); setGoalListOpen(false) }} />
+                    <span className="goal-copy"><strong>I'll choose later</strong></span>
+                  </label>
                   {goals.map((goal) => (
                     <label className={`goal-option${goalId === goal.id ? ' is-selected' : ''}`} key={goal.id}>
                       <input type="radio" name="goal_id" value={goal.id} checked={goalId === goal.id} onChange={() => { setGoalId(goal.id); setGoalListOpen(false) }} />
@@ -158,14 +161,14 @@ function RegisterPage() {
                   ))}
                 </div>}
                 {goalsError && <p className="form-error" role="alert">{goalsError} <button type="button" className="inline-retry" onClick={() => void loadGoals()}>Retry</button></p>}
-                {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet.</p>}
+                {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet. You can continue without one.</p>}
               </div>
             </fieldset>
 
             <label className="terms-option"><input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I agree to the Terms of Service and Privacy Policy.</span></label>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary register-submit" type="submit" disabled={submitting || goalId === null}>{submitting ? 'Creating account…' : 'Create account & see my dashboard →'}</button>
-            <p className="register-disclaimer">Your learning goal personalizes recommendations. You can edit it in your profile.</p>
+            <button className="button button-primary register-submit" type="submit" disabled={submitting}>{submitting ? 'Creating account…' : 'Create account & see my dashboard →'}</button>
+            <p className="register-disclaimer">A learning goal can personalize recommendations. You can set one later in your profile.</p>
           </form>
         </section>
       </div>
@@ -193,7 +196,7 @@ function AppRoutes() {
   if (pathname === '/' || pathname === '') return <HomePage />
   if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <LoginPage />
   if (pathname === '/register') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <RegisterPage />
-  if (pathname === '/dashboard' || pathname === '/catalog' || pathname.startsWith('/courses/')) return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
+  if (pathname === '/dashboard' || pathname === '/catalog' || pathname === '/my-learning' || pathname.startsWith('/courses/')) return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
   return <main className="centered-message"><h1>Page not found</h1><Link to="/">Return home</Link></main>
 }
 

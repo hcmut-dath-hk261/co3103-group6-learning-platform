@@ -143,7 +143,11 @@ export async function enrolInCourse(course: CourseDetail) {
   })
 }
 export async function fetchMyEnrolments() {
-  return withFallback<Enrolment[]>('/api/me/enrolments?page=1&page_size=100&status=active', {}, () => readLocal().enrolments.filter((item) => item.status === 'active'))
+  const [active, completed] = await Promise.all([
+    withFallback<{ items: Enrolment[] }>('/api/me/enrolments?page=1&page_size=100&status=active', {}, () => ({ items: readLocal().enrolments.filter((item) => item.status === 'active') })),
+    withFallback<{ items: Enrolment[] }>('/api/me/enrolments?page=1&page_size=100&status=completed', {}, () => ({ items: readLocal().enrolments.filter((item) => item.status === 'completed') })),
+  ])
+  return [...active.items, ...completed.items].sort((left, right) => Date.parse(right.enrolled_at) - Date.parse(left.enrolled_at))
 }
 export async function updateLastLesson(courseId: number, lessonId: number) {
   const state = readLocal()

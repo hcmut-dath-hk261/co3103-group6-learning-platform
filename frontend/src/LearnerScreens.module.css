@@ -18,6 +18,24 @@
 .eyebrow { margin: 0 0 9px; color: #70809a; font-size: .66rem; font-weight: 700; letter-spacing: .12em; }
 .pageIntro h1, .courseHero h1, .lessonContent h1, .quizHeader h1 { margin: 0; color: #202938; font-size: clamp(1.8rem, 3vw, 2.3rem); letter-spacing: -.045em; line-height: 1.15; }
 .pageIntro > p:last-child { max-width: 660px; margin: 10px 0 0; color: #718096; font-size: .91rem; line-height: 1.6; }
+.learningCount { margin-top: 14px !important; font-size: .76rem !important; }
+.learningToolbar { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.learningSearch { width: min(310px, 100%); height: 40px; display: flex; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid #d7dde7; border-radius: 6px; color: #7c8799; }
+.learningSearch input { width: 100%; height: 100%; border: 0; outline: 0; color: #253044; background: transparent; font: inherit; font-size: .75rem; }
+.learningFilters { display: flex; gap: 6px; }
+.learningFilters button { min-height: 32px; padding: 0 15px; border: 0; border-radius: 18px; color: #536075; background: #f2f3f5; font-size: .69rem; cursor: pointer; }
+.learningFilters .selectedFilter { color: #fff; background: #202124; }
+.learningList { display: grid; gap: 12px; }
+.learningCard { padding: 15px 18px; border: 1px solid #e0e2e5; border-radius: 7px; }
+.learningCardMain { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.learningCardMain h2 { margin: 0; color: #252a32; font-size: 1rem; }
+.learningCardMain p { margin: 6px 0 0; color: #727b88; font-size: .7rem; text-transform: capitalize; }
+.statusPill { min-width: 130px; padding: 6px 12px; border-radius: 20px; font-size: .65rem; text-align: center; }
+.inProgressPill { color: #415b52; background: #edf4f0; }
+.completedPill { color: #626a76; background: #f0f1f2; }
+.learningProgress { margin: 13px 0 0; color: #687383; font-size: .7rem; }
+.learningCard .progressTrack { width: min(65%, 660px); margin: 8px 0 16px; }
+.learningCard > button { min-width: 180px; min-height: 36px; border: 1px solid #a6abb2; color: #252a32; background: #f8f8f8; }
 .searchBar { display: flex; gap: 12px; margin-bottom: 30px; }
 .searchInput { min-width: 0; height: 46px; display: flex; flex: 1; align-items: center; gap: 11px; padding: 0 14px; border: 1px solid #d7dde7; border-radius: 7px; color: #8791a2; }
 .searchInput:focus-within { border-color: #315fe8; box-shadow: 0 0 0 3px #315fe817; }
@@ -205,7 +223,7 @@
   .header { min-height: 60px; flex-wrap: wrap; gap: 0 15px; padding: 0 17px; }
   .brand { font-size: .78rem; }
   .brandMark { width: 27px; height: 27px; }
-  .nav { order: 3; width: 100%; height: 40px; gap: 20px; }
+  .nav { order: 3; width: 100%; height: 40px; gap: clamp(12px, 4vw, 20px); }
   .nav a { font-size: .72rem; }
   .profile { gap: 6px; }
   .signOut { margin-left: 4px; padding-left: 7px; }
@@ -226,6 +244,11 @@
   .profile .avatar { display: none; }
   .profile { font-size: .69rem; }
   .searchBar { flex-direction: column; }
+  .learningToolbar { align-items: stretch; flex-direction: column; }
+  .learningSearch { width: auto; }
+  .learningFilters { justify-content: space-between; }
+  .learningFilters button { flex: 1; padding: 0 8px; }
+  .statusPill { min-width: 92px; }
   .searchBar > button { width: 100%; }
   .resultsHeading { align-items: flex-start; }
   .resultCount { padding-top: 4px; }

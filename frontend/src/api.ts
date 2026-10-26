@@ -69,18 +69,18 @@ function mockError(code: string, message: string, status: number, fields?: Recor
   throw new ApiError(message, code, fields, status)
 }
 
-function validateRegistration(input: { full_name: string; email: string; password: string; goal_id: number }) {
+function validateRegistration(input: { full_name: string; email: string; password: string; goal_id: number | null }) {
   const fields: Record<string, string> = {}
   if (!input.full_name.trim() || input.full_name.trim().length > 120) fields.full_name = 'Enter a name between 1 and 120 characters.'
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) fields.email = 'Enter a valid email address.'
   if (input.password.length < 8) fields.password = 'Use at least 8 characters.'
-  if (!Number.isInteger(input.goal_id) || input.goal_id < 1) {
+  if (input.goal_id !== null && (!Number.isInteger(input.goal_id) || input.goal_id < 1)) {
     fields.goal_id = 'Choose a valid learning goal.'
   }
   if (Object.keys(fields).length > 0) mockError('validation_error', 'Please check the registration details.', 422, fields)
 }
 
-async function mockRegister(input: { full_name: string; email: string; password: string; goal_id: number }): Promise<AuthSession> {
+async function mockRegister(input: { full_name: string; email: string; password: string; goal_id: number | null }): Promise<AuthSession> {
   validateRegistration(input)
   const accounts = readMockAccounts()
   const email = input.email.trim().toLowerCase()
@@ -156,7 +156,7 @@ export async function fetchGoals(): Promise<Goal[]> {
   return request<Goal[]>('/api/goals')
 }
 
-export async function register(input: { full_name: string; email: string; password: string; goal_id: number }): Promise<AuthSession> {
+export async function register(input: { full_name: string; email: string; password: string; goal_id: number | null }): Promise<AuthSession> {
   if (useMockAuth) return mockRegister(input)
   return request<AuthSession>('/api/auth/register', { method: 'POST', body: JSON.stringify(input) })
 }
