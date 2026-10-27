@@ -1,6 +1,7 @@
 """Danh mục và chi tiết khoá học (#18), chạy trên PostgreSQL thật."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,11 +13,21 @@ from app.models.courses import (
     Course,
     CourseLevel,
     CourseStatus,
+    Enrolment,
+    EnrolmentStatus,
     Lesson,
+    LessonProgress,
     Material,
     MaterialKind,
 )
-from app.models.recommender import CourseTopic, Topic, TopicRole
+from app.models.recommender import (
+    Algorithm,
+    CourseTopic,
+    Recommendation,
+    RecommendationContext,
+    Topic,
+    TopicRole,
+)
 from app.models.users import AccountStatus, Role, User
 from tests.conftest import needs_db
 
@@ -770,3 +781,91 @@ def test_complete_lesson_and_finish_course(client, db_session):
     assert data2["status"] == "completed"
     assert data2["completed_at"] is not None
     assert sorted(data2["completed_lesson_ids"]) == [l1.id, l2.id]
+
+
+def test_enrol_and_progress_writes_are_committed(client, db_session):
+    teacher = _user(db_session, "teacher", Role.INSTRUCTOR)
+    course = _course(db_session, teacher, "commit-check")
+    ch = _chapter(db_session, course, 1)
+    l1 = _lesson(db_session, ch, 1, "Lesson 1")
+    l2 = _lesson(db_session, ch, 2, "Lesson 2")
+    student = _user(db_session, "student", Role.LEARNER)
+    db_session.commit()
+
+    # 1. POST /enrol phải commit
+    enrol_resp = client.post(f"/api/courses/{course.id}/enrol", headers=_bearer(student))
+    assert enrol_resp.status_code == 200
+    enrolment_id = enrol_resp.json()["id"]
+    db_session.rollback()
+
+    enrolment = db_session.get(Enrolment, enrolment_id)
+    assert enrolment is not None
+    assert enrolment.status == EnrolmentStatus.ACTIVE
+
+    # 2. PATCH /enrolment phải commit
+    patch_resp = client.patch(
+        f"/api/courses/{course.id}/enrolment",
+        json={"last_lesson_id": l2.id},
+        headers=_bearer(student),
+    )
+    assert patch_resp.status_code == 200
+    db_session.rollback()
+
+    db_session.expire_all()
+    assert db_session.get(Enrolment, enrolment_id).last_lesson_id == l2.id
+
+    # 3. POST /lessons/{id}/complete phải commit
+    complete_resp = client.post(f"/api/lessons/{l1.id}/complete", headers=_bearer(student))
+    assert complete_resp.status_code == 200
+    db_session.rollback()
+
+    assert db_session.get(LessonProgress, (enrolment_id, l1.id)) is not None
+
+    # 4. POST /leave phải commit
+    leave_resp = client.post(f"/api/courses/{course.id}/leave", headers=_bearer(student))
+    assert leave_resp.status_code == 200
+    db_session.rollback()
+
+    db_session.expire_all()
+    assert db_session.get(Enrolment, enrolment_id).status == EnrolmentStatus.LEFT
+
+
+def test_enrol_marks_latest_recommendation_enrolled_at(client, db_session):
+    teacher = _user(db_session, "teacher", Role.INSTRUCTOR)
+    course = _course(db_session, teacher, "recommended-course")
+    topic = _topic(db_session, "python.loops")
+    student = _user(db_session, "student", Role.LEARNER)
+
+    older = Recommendation(
+        user_id=student.id,
+        course_id=course.id,
+        algorithm=Algorithm.PERSONALIZED,
+        context=RecommendationContext.DASHBOARD,
+        rank=1,
+        score=Decimal("0.80000"),
+        reason="Older recommendation",
+        reason_topic_id=topic.id,
+    )
+    db_session.add(older)
+    db_session.flush()
+
+    newer = Recommendation(
+        user_id=student.id,
+        course_id=course.id,
+        algorithm=Algorithm.PERSONALIZED,
+        context=RecommendationContext.DASHBOARD,
+        rank=1,
+        score=Decimal("0.90000"),
+        reason="Newer recommendation",
+        reason_topic_id=topic.id,
+    )
+    db_session.add(newer)
+    db_session.commit()
+
+    resp = client.post(f"/api/courses/{course.id}/enrol", headers=_bearer(student))
+    assert resp.status_code == 200
+    db_session.rollback()
+
+    db_session.expire_all()
+    assert db_session.get(Recommendation, newer.id).enrolled_at is not None
+    assert db_session.get(Recommendation, older.id).enrolled_at is None
