@@ -27,7 +27,7 @@ from app.models.courses import (
     Material,
     MaterialKind,
 )
-from app.models.recommender import CourseTopic, Topic, TopicRole
+from app.models.recommender import CourseTopic, Recommendation, Topic, TopicRole
 from app.models.users import Role, User
 from app.pagination import Page, paginate
 from app.schemas.courses import (
@@ -391,6 +391,23 @@ def read_course_enrolment(
     return _build_enrolment_out(session, enrolment)
 
 
+def _mark_recommendation_enrolled(
+    session: Session, user_id: int, course_id: int, now: datetime
+) -> None:
+    """Điền enrolled_at cho dòng gợi ý gần nhất của khoá này khi học viên ghi danh."""
+    latest = session.scalar(
+        select(Recommendation)
+        .where(
+            Recommendation.user_id == user_id,
+            Recommendation.course_id == course_id,
+            Recommendation.enrolled_at.is_(None),
+        )
+        .order_by(Recommendation.created_at.desc(), Recommendation.id.desc())
+    )
+    if latest is not None:
+        latest.enrolled_at = now
+
+
 @router.post("/courses/{course_id}/enrol", response_model=EnrolmentOut)
 def enrol_course(
     course_id: int,
@@ -404,6 +421,7 @@ def enrol_course(
     enrolment = session.scalar(
         select(Enrolment).where(Enrolment.user_id == user.id, Enrolment.course_id == course_id)
     )
+    now = datetime.now(UTC)
 
     if enrolment is not None:
         if enrolment.status in (EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED):
@@ -422,7 +440,8 @@ def enrol_course(
             enrolment.status = EnrolmentStatus.COMPLETED
         else:
             enrolment.status = EnrolmentStatus.ACTIVE
-        session.flush()
+        _mark_recommendation_enrolled(session, user.id, course_id, now)
+        session.commit()
         return _build_enrolment_out(session, enrolment)
 
     # Ghi danh lần đầu: trỏ vị trí học tiếp vào bài học đầu tiên (nếu có)
@@ -432,11 +451,12 @@ def enrol_course(
         user_id=user.id,
         course_id=course_id,
         status=EnrolmentStatus.ACTIVE,
-        enrolled_at=datetime.now(UTC),
+        enrolled_at=now,
         last_lesson_id=first_lesson_id,
     )
     session.add(enrolment)
-    session.flush()
+    _mark_recommendation_enrolled(session, user.id, course_id, now)
+    session.commit()
     return _build_enrolment_out(session, enrolment)
 
 
@@ -462,7 +482,7 @@ def leave_course(
         )
 
     enrolment.status = EnrolmentStatus.LEFT
-    session.flush()
+    session.commit()
     return _build_enrolment_out(session, enrolment)
 
 
@@ -500,7 +520,7 @@ def update_enrolment_resume_position(
         )
 
     enrolment.last_lesson_id = body.last_lesson_id
-    session.flush()
+    session.commit()
     return _build_enrolment_out(session, enrolment)
 
 
@@ -617,6 +637,6 @@ def complete_lesson(
         if enrolment.status != EnrolmentStatus.COMPLETED:
             enrolment.status = EnrolmentStatus.COMPLETED
             enrolment.completed_at = datetime.now(UTC)
-            session.flush()
 
+    session.commit()
     return _build_enrolment_out(session, enrolment)
