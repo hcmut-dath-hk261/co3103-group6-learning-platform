@@ -59,10 +59,10 @@ from app.schemas.courses import (
 
 router = APIRouter(tags=["courses"])
 
-# Thứ tự sắp xếp cho từng giá trị của ?sort=. Mọi thứ tự đều kết thúc bằng id để hai trang không
-# bao giờ chứa cùng một khoá học.
 Authors = Annotated[User, Depends(require_role(Role.INSTRUCTOR, Role.ADMIN))]
 
+# Thứ tự sắp xếp cho từng giá trị của ?sort=. Mọi thứ tự đều kết thúc bằng id để hai trang không
+# bao giờ chứa cùng một khoá học.
 _SORTS = {
     "-published_at": (Course.published_at.desc().nulls_last(), Course.id),
     "title": (Course.title, Course.id),
