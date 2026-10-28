@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, fetchGoals, fetchHealth, type Goal, type Health } from './api'
 import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
+import { InstructorCoursesPage } from './pages/instructor/InstructorCoursesPage'
 
 function HomePage() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -234,6 +235,9 @@ function AppRoutes() {
   if (pathname === '/login') return user ? <ProtectedRoute><DashboardPage /></ProtectedRoute> : <LoginPage />
   if (pathname === '/register') return user ? <ProtectedRoute><DashboardPage /></ProtectedRoute> : <RegisterPage />
   if (pathname === '/dashboard') return <ProtectedRoute><DashboardPage /></ProtectedRoute>
+
+  if (pathname.startsWith('/instructor/courses')) return <ProtectedRoute><InstructorCoursesPage /></ProtectedRoute>
+  
   return <main className="centered-message"><h1>Page not found</h1><Link to="/">Return home</Link></main>
 }
 
