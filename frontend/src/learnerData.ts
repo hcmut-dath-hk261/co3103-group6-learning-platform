@@ -1,4 +1,4 @@
-import { ApiError, type Learner } from './api'
+import { ApiError, request, useMockAuth, type Learner } from './api'
 
 export type Topic = { id: number; slug: string; name: string; description: string }
 export type CourseTopic = { topic_id: number; slug: string; name: string; role: 'teaches' | 'requires'; weight: number }
@@ -23,6 +23,7 @@ export type Assessment = {
   instructions: string; due_at: string | null; max_attempts: number | null; is_published: boolean
   questions: Question[]; created_at: string; updated_at: string
 }
+export type AssessmentSummary = Omit<Assessment, 'questions'>
 export type AttemptAnswer = { question_id: number; selected_option_ids: number[]; is_correct: boolean | null; points_awarded: number | null; explanation: string | null }
 export type Attempt = {
   id: number; assessment_id: number; user_id: number; status: 'in_progress' | 'submitted' | 'graded'
@@ -34,22 +35,6 @@ export type RecommendationBatch = { batch_id: string; items: Recommendation[] }
 type Page<T> = { items: T[]; page: number; page_size: number; total: number }
 
 const sessionKey = 'co3103.auth.session'
-const getToken = () => {
-  try { return (JSON.parse(localStorage.getItem(sessionKey) ?? 'null') as { access_token?: string } | null)?.access_token }
-  catch { return undefined }
-}
-async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers)
-  const token = getToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (init.body) headers.set('Content-Type', 'application/json')
-  const response = await fetch(path, { ...init, headers })
-  const body = await response.json().catch(() => ({})) as T & { error?: { code?: string; message?: string }; detail?: string }
-  if (!response.ok) throw new ApiError(body.error?.message ?? body.detail ?? `Request failed (${response.status}).`, body.error?.code, undefined, response.status)
-  return body
-}
-function isMissing(cause: unknown) { return cause instanceof ApiError && cause.status === 404 }
-function isUnavailable(cause: unknown) { return isMissing(cause) || cause instanceof TypeError }
 function userId() { return Number((JSON.parse(localStorage.getItem(sessionKey) ?? 'null') as { user?: Learner } | null)?.user?.id ?? 0) }
 const now = '2026-10-25T00:00:00Z'
 const demoTopics: Topic[] = [
@@ -95,7 +80,8 @@ function demoEnrolment(course: CourseDetail, completed: number[] = [], lastLesso
   return { id: 5000 + course.id, user_id: userId(), course_id: course.id, course, status: lessons.length > 0 && completed.length >= lessons.length ? 'completed' : 'active', enrolled_at: now, completed_at: null, last_lesson_id: lastLessonId ?? lessons.find((lesson) => !completed.includes(lesson.id))?.id ?? lessons[0]?.id ?? null, completed_lesson_ids: completed, total_lessons: lessons.length }
 }
 async function withFallback<T>(path: string, init: RequestInit, fallback: () => T | Promise<T>): Promise<T> {
-  try { return await api<T>(path, init) } catch (cause) { if (isUnavailable(cause)) return fallback(); throw cause }
+  if (useMockAuth) return fallback()
+  return request<T>(path, init)
 }
 export async function fetchTopics() {
   return withFallback<Topic[]>('/api/topics', {}, async () => demoTopics)
@@ -125,10 +111,11 @@ export async function fetchCourse(id: number): Promise<CourseDetail> {
   })
 }
 export async function fetchEnrolment(courseId: number): Promise<Enrolment | null> {
-  try { return await api<Enrolment>(`/api/courses/${courseId}/enrolment`) } catch (cause) {
-    if ((cause instanceof ApiError && (cause.status === 404 || cause.status === 409)) || cause instanceof TypeError) {
-      return readLocal().enrolments.find((item) => item.course_id === courseId && item.status !== 'left') ?? null
-    }
+  if (useMockAuth) {
+    return readLocal().enrolments.find((item) => item.course_id === courseId && item.status !== 'left') ?? null
+  }
+  try { return await request<Enrolment>(`/api/courses/${courseId}/enrolment`) } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 409 && cause.code === 'not_enrolled') return null
     throw cause
   }
 }
@@ -150,10 +137,13 @@ export async function fetchMyEnrolments() {
   return [...active.items, ...completed.items].sort((left, right) => Date.parse(right.enrolled_at) - Date.parse(left.enrolled_at))
 }
 export async function updateLastLesson(courseId: number, lessonId: number) {
-  const state = readLocal()
-  const local = state.enrolments.find((item) => item.course_id === courseId)
-  if (local) { local.last_lesson_id = lessonId; saveLocal(state) }
-  try { await api(`/api/courses/${courseId}/enrolment`, { method: 'PATCH', body: JSON.stringify({ last_lesson_id: lessonId }) }) } catch (cause) { if (!isUnavailable(cause) && !(cause instanceof ApiError && cause.status === 409)) throw cause }
+  if (useMockAuth) {
+    const state = readLocal()
+    const local = state.enrolments.find((item) => item.course_id === courseId)
+    if (local) { local.last_lesson_id = lessonId; saveLocal(state) }
+    return
+  }
+  await request(`/api/courses/${courseId}/enrolment`, { method: 'PATCH', body: JSON.stringify({ last_lesson_id: lessonId }) })
 }
 export async function fetchLesson(course: CourseDetail, lessonId: number): Promise<LessonDetail> {
   const demo = allLessons(course)
@@ -179,10 +169,11 @@ export async function completeLesson(lessonId: number, course: CourseDetail) {
   })
 }
 function demoAssessment(courseId: number): Assessment {
-  return demoAssessments[courseId] ?? { ...demoAssessments[2], id: 9000 + courseId, course_id: courseId, questions: demoAssessments[2].questions.map((question) => ({ ...question, id: question.id + courseId * 10, assessment_id: 9000 + courseId, options: question.options.map((option) => ({ ...option, id: option.id + courseId * 10 })), topic_ids: [] })) }
+  const course = demoCourses.find((item) => item.id === courseId)
+  return demoAssessments[courseId] ?? { ...demoAssessments[2], id: 9000 + courseId, course_id: courseId, chapter_id: course?.chapters[0]?.id ?? null, questions: demoAssessments[2].questions.map((question) => ({ ...question, id: question.id + courseId * 10, assessment_id: 9000 + courseId, options: question.options.map((option) => ({ ...option, id: option.id + courseId * 10 })), topic_ids: [] })) }
 }
-export async function fetchAssessments(courseId: number) {
-  return withFallback<Assessment[]>(`/api/courses/${courseId}/assessments`, {}, () => [demoAssessment(courseId)])
+export async function fetchAssessments(courseId: number): Promise<AssessmentSummary[]> {
+  return withFallback<AssessmentSummary[]>(`/api/courses/${courseId}/assessments`, {}, () => [demoAssessment(courseId)])
 }
 export async function fetchAssessment(id: number, courseId: number) {
   return withFallback<Assessment>(`/api/assessments/${id}`, {}, () => demoAssessment(courseId))
@@ -190,11 +181,21 @@ export async function fetchAssessment(id: number, courseId: number) {
 export async function startAttempt(assessment: Assessment) {
   return withFallback<{ id: number; assessment_id: number; user_id: number; status: 'in_progress'; started_at: string }>(`/api/assessments/${assessment.id}/attempts`, { method: 'POST' }, () => ({ id: Date.now(), assessment_id: assessment.id, user_id: userId(), status: 'in_progress', started_at: new Date().toISOString() }))
 }
+export async function fetchInProgressAttempt(assessmentId: number): Promise<Attempt | null> {
+  if (useMockAuth) return null
+  const page = await request<{ items: Array<{ id: number; status: Attempt['status'] }> }>(`/api/assessments/${assessmentId}/attempts?page=1&page_size=100`)
+  const inProgress = page.items.find((item) => item.status === 'in_progress')
+  return inProgress ? request<Attempt>(`/api/attempts/${inProgress.id}`) : null
+}
+export async function saveAttemptAnswers(attemptId: number, selected: Record<number, number[]>) {
+  if (useMockAuth) return
+  await request<Attempt>(`/api/attempts/${attemptId}`, { method: 'PATCH', body: JSON.stringify({ answer_ids: Object.values(selected).flat() }) })
+}
 export async function submitAttempt(attemptId: number, assessment: Assessment, selected: Record<number, number[]>): Promise<Attempt> {
-  try {
-    await api<Attempt>(`/api/attempts/${attemptId}`, { method: 'PATCH', body: JSON.stringify({ answer_ids: Object.values(selected).flat() }) })
-    return await api<Attempt>(`/api/attempts/${attemptId}/submit`, { method: 'POST' })
-  } catch (cause) { if (!isUnavailable(cause)) throw cause }
+  if (!useMockAuth) {
+    await request<Attempt>(`/api/attempts/${attemptId}`, { method: 'PATCH', body: JSON.stringify({ answer_ids: Object.values(selected).flat() }) })
+    return request<Attempt>(`/api/attempts/${attemptId}/submit`, { method: 'POST' })
+  }
   const answers: AttemptAnswer[] = assessment.questions.map((question) => {
     const selectedIds = selected[question.id] ?? []
     const correct = correctAnswers[question.id] ?? { ids: [question.options[0]?.id], explanation: 'Review the lesson concept and try again.' }
@@ -208,4 +209,3 @@ export async function submitAttempt(attemptId: number, assessment: Assessment, s
 export async function fetchRecommendations(): Promise<RecommendationBatch> {
   return withFallback<RecommendationBatch>('/api/me/recommendations', { method: 'POST' }, () => ({ batch_id: 'demo-dashboard-batch', items: demoCourses.slice(2, 5).map((course, index) => ({ rank: index + 1, course_id: course.id, title: course.title, score: Number((0.82 - index * 0.14).toFixed(2)), reason: `Recommended because it will help you build your ${course.topics.find((topic) => topic.role === 'teaches')?.name ?? 'programming'} skills.`, reason_topic: { id: course.topics[0].topic_id, slug: course.topics[0].slug, name: course.topics[0].name } })) }))
 }
-export function fallbackCourse(id: number) { return demoCourses.find((course) => course.id === id) ?? demoCourses[0] }

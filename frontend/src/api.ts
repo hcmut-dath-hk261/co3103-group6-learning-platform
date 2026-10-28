@@ -30,6 +30,10 @@ export class ApiError extends Error {
   }
 }
 
+export function errorMessage(cause: unknown, fallback: string) {
+  return cause instanceof Error && cause.message ? cause.message : fallback
+}
+
 type MockAccount = {
   user: Learner
   password_salt: string
@@ -38,8 +42,18 @@ type MockAccount = {
 
 const MOCK_ACCOUNTS_KEY = 'co3103.mock.accounts'
 const MOCK_ITERATIONS = 120_000
+const SESSION_KEY = 'co3103.auth.session'
 // The backend auth routes are the default. Set VITE_AUTH_API_MODE=mock to try the screens without a backend.
-const useMockAuth = import.meta.env.VITE_AUTH_API_MODE === 'mock'
+export const useMockAuth = import.meta.env.VITE_AUTH_API_MODE === 'mock'
+
+const mockGoals: Goal[] = [
+  { id: 1, slug: 'python-basics', title: 'Learn Python from scratch', description: '' },
+  { id: 2, slug: 'python-intermediate', title: 'Write real Python programs', description: '' },
+  { id: 3, slug: 'sql-design', title: 'Design and tune a database', description: '' },
+  { id: 4, slug: 'sql-fundamentals', title: 'Query data with SQL', description: '' },
+  { id: 5, slug: 'web-fastapi', title: 'Build APIs with FastAPI', description: '' },
+  { id: 6, slug: 'web-flask-django', title: 'Build web apps with Flask or Django', description: '' },
+]
 
 function readMockAccounts(): MockAccount[] {
   try {
@@ -69,18 +83,18 @@ function mockError(code: string, message: string, status: number, fields?: Recor
   throw new ApiError(message, code, fields, status)
 }
 
-function validateRegistration(input: { full_name: string; email: string; password: string; goal_id: number | null }) {
+function validateRegistration(input: { full_name: string; email: string; password: string; goal_id: number }) {
   const fields: Record<string, string> = {}
   if (!input.full_name.trim() || input.full_name.trim().length > 120) fields.full_name = 'Enter a name between 1 and 120 characters.'
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) fields.email = 'Enter a valid email address.'
   if (input.password.length < 8) fields.password = 'Use at least 8 characters.'
-  if (input.goal_id !== null && (!Number.isInteger(input.goal_id) || input.goal_id < 1)) {
+  if (!Number.isInteger(input.goal_id) || input.goal_id < 1) {
     fields.goal_id = 'Choose a valid learning goal.'
   }
   if (Object.keys(fields).length > 0) mockError('validation_error', 'Please check the registration details.', 422, fields)
 }
 
-async function mockRegister(input: { full_name: string; email: string; password: string; goal_id: number | null }): Promise<AuthSession> {
+async function mockRegister(input: { full_name: string; email: string; password: string; goal_id: number }): Promise<AuthSession> {
   validateRegistration(input)
   const accounts = readMockAccounts()
   const email = input.email.trim().toLowerCase()
@@ -126,10 +140,19 @@ async function mockFetchCurrentUser(token: string): Promise<Learner> {
   return user
 }
 
-async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+function getStoredToken() {
+  try {
+    return (JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as { access_token?: string } | null)?.access_token
+  } catch {
+    return undefined
+  }
+}
+
+export async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const headers = new Headers(options.headers)
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const accessToken = token ?? getStoredToken()
+  if (accessToken && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${accessToken}`)
 
   const response = await fetch(path, { ...options, headers })
   const payload = (await response.json().catch(() => ({}))) as T & ApiErrorBody
@@ -153,10 +176,11 @@ export async function fetchHealth(): Promise<Health> {
 }
 
 export async function fetchGoals(): Promise<Goal[]> {
+  if (useMockAuth) return mockGoals
   return request<Goal[]>('/api/goals')
 }
 
-export async function register(input: { full_name: string; email: string; password: string; goal_id: number | null }): Promise<AuthSession> {
+export async function register(input: { full_name: string; email: string; password: string; goal_id: number }): Promise<AuthSession> {
   if (useMockAuth) return mockRegister(input)
   return request<AuthSession>('/api/auth/register', { method: 'POST', body: JSON.stringify(input) })
 }

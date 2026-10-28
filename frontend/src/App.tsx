@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError, fetchGoals, fetchHealth, type Goal, type Health } from './api'
+import { errorMessage, fetchGoals, fetchHealth, type Goal, type Health } from './api'
 import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
 import LearnerScreens from './LearnerScreens'
@@ -12,7 +12,7 @@ function HomePage() {
   }, [])
 
   return (
-    <AuthLayout title="Learn programming at your own pace" description="Sign in to continue learning, or create an account and set a learning goal whenever you're ready."
+    <AuthLayout title="Learn programming at your own pace" description="Sign in to continue learning, or create an account and choose a learning goal to get started."
       footer="CO3103 · Group 6">
         <div className="button-row">
           <Link className="button button-primary" to="/register">Create account</Link>
@@ -55,7 +55,7 @@ function LoginPage() {
       await signIn({ email, password })
       navigate('/dashboard')
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Unable to sign in. Please try again.')
+      setError(errorMessage(cause, 'Unable to sign in. Please try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -95,7 +95,7 @@ function RegisterPage() {
     try {
       setGoals(await fetchGoals())
     } catch (cause) {
-      setGoalsError(cause instanceof ApiError ? cause.message : 'Could not load learning goals. Please try again.')
+      setGoalsError(errorMessage(cause, 'Could not load learning goals. Please try again.'))
     } finally {
       setGoalsLoading(false)
     }
@@ -108,10 +108,14 @@ function RegisterPage() {
     setError('')
     setSubmitting(true)
     try {
+      if (goalId === null) {
+        setError('Choose a learning goal to continue.')
+        return
+      }
       await signUp({ full_name: name, email, password, goal_id: goalId })
       navigate('/dashboard')
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Unable to create your account. Please try again.')
+      setError(errorMessage(cause, 'Unable to create your account. Please try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -128,7 +132,7 @@ function RegisterPage() {
           <p className="register-eyebrow">Get started · Create your account</p>
           <h1>Your programming journey starts here.</h1>
           <p>Tell us what you want to build. We’ll help you choose courses and practice the topics that need attention.</p>
-          <p>No programming experience required. Learn at your own pace, and change your goals anytime.</p>
+          <p>No programming experience required. Learn at your own pace.</p>
         </section>
         <section className="register-content" aria-labelledby="register-title">
           <h2 id="register-title">Create your account</h2>
@@ -142,17 +146,13 @@ function RegisterPage() {
 
             <fieldset className="goal-fieldset">
               <legend>What do you want to achieve?</legend>
-              <p className="field-hint">Optional. You can choose a programming goal now or later.</p>
+              <p className="field-hint">Choose one programming goal.</p>
               <div className="goal-picker">
                 <button className="goal-picker-trigger" type="button" aria-expanded={goalListOpen} aria-controls="goal-options" disabled={goalsLoading} onClick={() => setGoalListOpen((open) => !open)}>
-                  <span>{goalsLoading ? 'Loading goals…' : goals.find((goal) => goal.id === goalId)?.title ?? 'No goal selected'}</span>
+                  <span>{goalsLoading ? 'Loading goals…' : goals.find((goal) => goal.id === goalId)?.title ?? 'Select one learning goal'}</span>
                   <span aria-hidden="true" className={`goal-picker-chevron${goalListOpen ? ' is-open' : ''}`}>⌄</span>
                 </button>
                 {goalListOpen && <div className="goal-options" id="goal-options" role="radiogroup" aria-label="Programming goals">
-                  <label className={`goal-option${goalId === null ? ' is-selected' : ''}`}>
-                    <input type="radio" name="goal_id" value="" checked={goalId === null} onChange={() => { setGoalId(null); setGoalListOpen(false) }} />
-                    <span className="goal-copy"><strong>I'll choose later</strong></span>
-                  </label>
                   {goals.map((goal) => (
                     <label className={`goal-option${goalId === goal.id ? ' is-selected' : ''}`} key={goal.id}>
                       <input type="radio" name="goal_id" value={goal.id} checked={goalId === goal.id} onChange={() => { setGoalId(goal.id); setGoalListOpen(false) }} />
@@ -161,14 +161,14 @@ function RegisterPage() {
                   ))}
                 </div>}
                 {goalsError && <p className="form-error" role="alert">{goalsError} <button type="button" className="inline-retry" onClick={() => void loadGoals()}>Retry</button></p>}
-                {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet. You can continue without one.</p>}
+                {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet. Please try again later.</p>}
               </div>
             </fieldset>
 
             <label className="terms-option"><input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I agree to the Terms of Service and Privacy Policy.</span></label>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary register-submit" type="submit" disabled={submitting}>{submitting ? 'Creating account…' : 'Create account & see my dashboard →'}</button>
-            <p className="register-disclaimer">A learning goal can personalize recommendations. You can set one later in your profile.</p>
+            <button className="button button-primary register-submit" type="submit" disabled={submitting || goalsLoading || goals.length === 0 || goalId === null}>{submitting ? 'Creating account…' : 'Create account & see my dashboard →'}</button>
+            <p className="register-disclaimer">Your learning goal personalizes recommendations.</p>
           </form>
         </section>
       </div>
