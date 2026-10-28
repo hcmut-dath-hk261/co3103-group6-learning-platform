@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Button, FormInput } from '../../components';
+import React, { useState } from 'react';
+import { FormInput } from '../../components';
+import styles from './InstructorWorkspace.module.css';
 
 interface NewQuizProps {
   courseId: number;
@@ -24,17 +25,21 @@ export const NewQuiz: React.FC<NewQuizProps> = ({ onCancel, onCreateQuiz }) => {
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-6">
-      <div>
-        <span className="text-xs uppercase tracking-wider text-gray-500 font-semibold">INSTRUCTOR</span>
-        <h1 className="text-2xl font-bold text-gray-900 mt-1">New Quiz</h1>
-        <p className="text-sm text-gray-500">My Courses / Course Editor / New Quiz</p>
+    <div className={styles.container} style={{ maxWidth: '840px' }}>
+      <div style={{ marginBottom: '24px' }}>
+        <span className={styles.eyebrow}>INSTRUCTOR</span>
+        <h1 className={styles.title}>New Quiz</h1>
+        <p className={styles.subtitle}>My Courses / Course Editor / New Quiz</p>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6 space-y-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-800 border-b pb-3">Quiz details</h2>
+      <div className={styles.formCard}>
+        <h2 className={styles.formCardTitle}>Quiz details</h2>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && (
+          <div className={styles.alertError} role="alert">
+            {error}
+          </div>
+        )}
 
         <FormInput
           label="Quiz title"
@@ -58,7 +63,7 @@ export const NewQuiz: React.FC<NewQuizProps> = ({ onCancel, onCreateQuiz }) => {
           placeholder="Select deadline date"
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className={styles.threeColRow}>
           <FormInput
             label="Time limit (minutes)"
             name="time_limit"
@@ -85,16 +90,29 @@ export const NewQuiz: React.FC<NewQuizProps> = ({ onCancel, onCreateQuiz }) => {
           />
         </div>
 
-        <div className="flex justify-end gap-3 pt-4 border-t">
-          <Button type="button" onClick={onCancel} ariaLabel="Cancel quiz creation">
+        <div className={styles.actionRow}>
+          <button
+            type="button"
+            onClick={onCancel}
+            className={styles.btnOutline}
+            aria-label="Cancel quiz creation"
+          >
             Cancel
-          </Button>
-          <Button type="button" onClick={handleCreate} ariaLabel="Create Quiz">
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            className={styles.btnPrimary}
+            aria-label="Create Quiz"
+          >
             Create Quiz
-          </Button>
+          </button>
         </div>
       </div>
-      <p className="text-xs text-gray-400">After create → redirects to Quiz Editor where each question needs Topic Tags</p>
+
+      <p className={styles.hintText}>
+        After create → redirects to Quiz Editor where each question needs Topic Tags
+      </p>
     </div>
   );
 };

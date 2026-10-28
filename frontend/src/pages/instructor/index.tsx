@@ -9,7 +9,7 @@ export const InstructorWorkspace: React.FC = () => {
   const [activeCourseId, setActiveCourseId] = useState<number>(1);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb' }}>
       {view === 'my_courses' && (
         <MyCourses
           onCreateCourse={() => setView('new_course')}

@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
-import { Button, FormInput, Modal } from '../../components';
+import React, { useState, useEffect } from 'react';
+import { FormInput, Modal } from '../../components';
 import type { CourseDetailOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
+import styles from './InstructorWorkspace.module.css';
 
 interface CourseEditorProps {
   courseId: number;
@@ -71,7 +72,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
       url: materialUrl,
     });
     await loadCourse();
-    alert('Lesson saved successfully!');
+    alert('Đã lưu bài học thành công!');
   };
 
   const handlePublishClick = () => {
@@ -82,7 +83,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const confirmPublish = async () => {
     const res = await courseService.publishCourse(courseId);
     if (!res.success) {
-      setPublishError(res.error || 'Cannot publish empty course.');
+      setPublishError(res.error || 'Không thể xuất bản khóa học rỗng.');
     } else {
       setShowPublishModal(false);
       loadCourse();
@@ -110,65 +111,89 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
     loadCourse();
   };
 
-  if (!course) return <div className="p-8">Loading course editor...</div>;
+  if (!course) {
+    return (
+      <div className={styles.container}>
+        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Đang tải nội dung khóa học...</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className={styles.container}>
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b pb-4">
+      <div className={styles.editorHeader}>
         <div>
-          <button onClick={onBack} className="text-xs text-blue-600 hover:underline mb-1">
+          <button type="button" onClick={onBack} className={styles.backLink}>
             ← My Courses / {course.title}
           </button>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-gray-900">{course.title}</h1>
-            <span className={`text-xs px-2 py-0.5 rounded font-medium ${course.status === 'published' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}>
+          <div className={styles.editorTitleRow}>
+            <h1 className={styles.title}>{course.title}</h1>
+            <span className={course.status === 'published' ? styles.badgePublished : styles.badgeDraft}>
               {course.status === 'published' ? 'Published' : 'Draft'}
             </span>
           </div>
-          <span className="text-xs text-gray-500">0 students · {course.chapters.length} chapters</span>
+          <p className={styles.editorMeta}>
+            0 students · {course.chapters.length} chapters
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button type="button" onClick={() => onOpenQuiz(courseId)} ariaLabel="Open Quiz Editor">
+        <div className={styles.actionGroup}>
+          <button
+            type="button"
+            onClick={() => onOpenQuiz(courseId)}
+            className={styles.btnOutline}
+          >
             📝 Quiz Editor
-          </Button>
+          </button>
 
           {course.status === 'published' ? (
-            <Button type="button" onClick={handleUnpublish} ariaLabel="Unpublish course">
+            <button
+              type="button"
+              onClick={handleUnpublish}
+              className={styles.btnOutline}
+            >
               Unpublish
-            </Button>
+            </button>
           ) : (
-            <Button type="button" onClick={handlePublishClick} ariaLabel="Publish course">
+            <button
+              type="button"
+              onClick={handlePublishClick}
+              className={styles.btnPrimary}
+            >
               Publish
-            </Button>
+            </button>
           )}
         </div>
       </div>
 
       {/* 2-Column Main Workspace */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Left Column: Course outline */}
-        <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-4 shadow-sm md:col-span-1">
-          <div className="flex justify-between items-center border-b pb-2">
-            <h2 className="font-semibold text-gray-900">Course outline</h2>
-            <span className="text-xs text-gray-500">{course.chapters.length} chapters</span>
+      <div className={styles.editorLayout}>
+        {/* Cột trái: Course outline */}
+        <div className={styles.outlineCard}>
+          <div className={styles.outlineHeader}>
+            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: '#09090b', margin: 0 }}>
+              Course outline
+            </h2>
+            <span style={{ fontSize: '0.75rem', color: '#71717a' }}>
+              {course.chapters.length} chapters
+            </span>
           </div>
 
-          <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+          <div className={styles.outlineBody}>
             {course.chapters.length === 0 ? (
-              <p className="text-xs text-gray-400 py-4 text-center">No chapters yet. Click + Add Chapter.</p>
+              <p className={styles.emptyText}>Chưa có chương nào. Bấm + Add Chapter.</p>
             ) : (
               course.chapters.map((chap, cIdx) => (
-                <div key={chap.id} className="space-y-1">
+                <div key={chap.id} style={{ marginBottom: '8px' }}>
                   <div
                     onClick={() => setSelectedChapterId(chap.id)}
-                    className={`font-medium text-sm p-2 rounded cursor-pointer flex justify-between ${selectedChapterId === chap.id ? 'bg-gray-100 text-gray-900 font-semibold' : 'text-gray-700'}`}
+                    className={`${styles.chapterHeader} ${selectedChapterId === chap.id ? styles.chapterHeaderActive : ''}`}
                   >
                     <span>▾ Chapter {cIdx + 1} - {chap.title}</span>
                   </div>
 
-                  <div className="pl-4 space-y-1">
+                  <div className={styles.lessonList}>
                     {chap.lessons.map((ls) => (
                       <div
                         key={ls.id}
@@ -176,7 +201,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
                           setSelectedChapterId(chap.id);
                           selectLesson(ls);
                         }}
-                        className={`text-xs p-1.5 rounded cursor-pointer ${selectedLessonId === ls.id ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}
+                        className={`${styles.lessonItem} ${selectedLessonId === ls.id ? styles.lessonItemActive : ''}`}
                       >
                         • {ls.title}
                       </div>
@@ -187,27 +212,33 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
             )}
           </div>
 
-          <div className="pt-2 border-t flex gap-2">
-            <Button type="button" onClick={() => setShowChapterModal(true)} ariaLabel="Add chapter">
+          <div className={styles.outlineFooter}>
+            <button
+              type="button"
+              onClick={() => setShowChapterModal(true)}
+              className={styles.btnOutline}
+              style={{ flex: 1, fontSize: '0.75rem' }}
+            >
               + Add Chapter
-            </Button>
-            <Button
+            </button>
+            <button
               type="button"
               disabled={!selectedChapterId}
               onClick={() => setShowLessonModal(true)}
-              ariaLabel="Add lesson"
+              className={styles.btnOutline}
+              style={{ flex: 1, fontSize: '0.75rem', opacity: !selectedChapterId ? 0.5 : 1 }}
             >
               + Add Lesson
-            </Button>
+            </button>
           </div>
         </div>
 
-        {/* Right Column: Edit lesson */}
-        <div className="bg-white border border-gray-200 rounded-lg p-6 space-y-5 shadow-sm md:col-span-2">
-          <h2 className="font-semibold text-gray-900 border-b pb-2">Edit lesson</h2>
+        {/* Cột phải: Edit lesson */}
+        <div className={styles.editLessonCard}>
+          <h2 className={styles.sectionTitle}>Edit lesson</h2>
 
           {selectedLessonId ? (
-            <div className="space-y-4">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <FormInput
                 label="Title"
                 name="lesson_title"
@@ -248,20 +279,26 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
                   placeholder="https://youtube.com/..."
                 />
               ) : (
-                <div className="border-2 border-dashed border-gray-300 rounded p-6 text-center text-gray-500">
-                  <span className="text-xl block">📄</span>
-                  <span className="text-sm">Drop a file here or browse files</span>
+                <div className={styles.uploadBox}>
+                  <span style={{ fontSize: '28px', display: 'block', marginBottom: '8px' }}>📄</span>
+                  <span style={{ fontSize: '0.875rem' }}>Drop a file here or browse files</span>
                 </div>
               )}
 
-              <div className="flex justify-end pt-3">
-                <Button type="button" onClick={handleSaveLesson} ariaLabel="Save lesson changes">
+              <div className={styles.saveRow}>
+                <button
+                  type="button"
+                  onClick={handleSaveLesson}
+                  className={styles.btnPrimary}
+                >
                   Save Lesson
-                </Button>
+                </button>
               </div>
             </div>
           ) : (
-            <p className="text-gray-400 text-sm py-12 text-center">Select or add a lesson from the left panel to begin editing.</p>
+            <div className={styles.emptyState}>
+              <p>Select or add a lesson from the left panel to begin editing.</p>
+            </div>
           )}
         </div>
       </div>
@@ -312,11 +349,11 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         title="Publish Course Confirmation"
         confirmText="Confirm Publish"
       >
-        <p className="text-sm text-gray-600 mb-2">
+        <p style={{ fontSize: '0.875rem', color: '#4b5563', marginBottom: '8px' }}>
           Are you sure you want to publish this course? Once published, learners will be able to discover and enroll in it.
         </p>
         {publishError && (
-          <div className="p-3 bg-red-50 text-red-700 text-xs rounded border border-red-200 mt-2">
+          <div className={styles.alertError}>
             ⚠️ {publishError}
           </div>
         )}

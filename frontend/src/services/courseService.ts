@@ -4,12 +4,16 @@ import type { QuizOut } from '../types/assessment';
 const STORAGE_KEY = 'mock_instructor_courses';
 const QUIZ_STORAGE_KEY = 'mock_course_quizzes';
 
-export const mockTopics: TopicOut[] = [
-  { id: 1, slug: 'web.react', name: 'React Framework', description: 'Kiến thức React và Hook' },
-  { id: 2, slug: 'web.typescript', name: 'TypeScript Cơ bản', description: 'Type, Interface và Generic' },
-  { id: 3, slug: 'prog.algorithms', name: 'Thuật toán & Cấu trúc dữ liệu', description: 'Nền tảng CS' },
-  { id: 4, slug: 'web.css', name: 'CSS & Flexbox', description: 'Dựng giao diện web' },
+const defaultTopics: TopicOut[] = [
+  { id: 1, slug: 'web.react', name: 'React Framework', description: '' },
+  { id: 2, slug: 'web.typescript', name: 'TypeScript Basics', description: '' },
+  { id: 3, slug: 'web.javascript', name: 'JavaScript Modern', description: '' },
+  { id: 4, slug: 'ui.ux-design', name: 'UI/UX Design Fundamentals', description: '' },
+  { id: 5, slug: 'db.sql', name: 'Relational Database & SQL', description: '' },
+  { id: 6, slug: 'python.basics', name: 'Python Basics', description: '' },
 ];
+
+let cachedTopics: TopicOut[] = [];
 
 const initialCourses: CourseDetailOut[] = [
   {
@@ -46,7 +50,16 @@ function saveCourses(courses: CourseDetailOut[]) {
 
 export const courseService = {
   getTopics: async (): Promise<TopicOut[]> => {
-    return Promise.resolve(mockTopics);
+    try {
+      const res = await fetch('/api/topics');
+      if (res.ok) {
+        cachedTopics = await res.json();
+        return cachedTopics;
+      }
+    } catch (err) {
+      console.warn('Chưa kết nối được API /api/topics, dùng fallback:', err);
+    }
+    return cachedTopics.length > 0 ? cachedTopics : defaultTopics;
   },
 
   getMyCourses: async (): Promise<CourseOut[]> => {
@@ -73,10 +86,10 @@ export const courseService = {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       topics: data.topics.map((t) => {
-        const found = mockTopics.find((m) => m.id === t.topic_id);
+        const found = cachedTopics.find((m) => m.id === t.topic_id);
         return {
           topic_id: t.topic_id,
-          slug: found?.slug || 'unknown',
+          slug: found?.slug || 'topic',
           name: found?.name || 'Topic',
           role: t.role,
           weight: t.weight
@@ -97,10 +110,10 @@ export const courseService = {
     
     const updatedTopics = data.topics
       ? data.topics.map((t) => {
-          const found = mockTopics.find((m) => m.id === t.topic_id);
+          const found = cachedTopics.find((m) => m.id === t.topic_id);
           return {
             topic_id: t.topic_id,
-            slug: found?.slug || 'unknown',
+            slug: found?.slug || 'topic',
             name: found?.name || 'Topic',
             role: t.role,
             weight: t.weight
@@ -150,7 +163,7 @@ export const courseService = {
 
   addChapter: async (courseId: number, title: string): Promise<CourseDetailOut> => {
     const list = getStoredCourses();
-    const course = list.find((c: CourseDetailOut) => c.id === id(courseId));
+    const course = list.find((c: CourseDetailOut) => c.id === courseId);
     if (!course) throw new Error('Course not found');
     const newChapter: ChapterOut = {
       id: Date.now(),
@@ -216,7 +229,25 @@ export const courseService = {
     return course;
   },
 
+  // Đọc Quiz theo đúng chuẩn assessment.md
   getCourseQuiz: async (courseId: number): Promise<QuizOut> => {
+    try {
+      const res = await fetch(`/api/courses/${courseId}/assessments`);
+      if (res.ok) {
+        const data = await res.json();
+        const assessments = Array.isArray(data) ? data : (data.items || []);
+        if (assessments.length > 0) {
+          // Lấy chi tiết câu hỏi từ assessment đầu tiên
+          const detailRes = await fetch(`/api/assessments/${assessments[0].id}`);
+          if (detailRes.ok) {
+            return await detailRes.json();
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Lấy quiz từ API thất bại, chuyển sang bộ nhớ đệm:', err);
+    }
+
     const raw = localStorage.getItem(`${QUIZ_STORAGE_KEY}_${courseId}`);
     if (raw) return JSON.parse(raw);
     return {
@@ -231,9 +262,54 @@ export const courseService = {
 
   saveCourseQuiz: async (quiz: QuizOut): Promise<void> => {
     localStorage.setItem(`${QUIZ_STORAGE_KEY}_${quiz.course_id}`, JSON.stringify(quiz));
+
+    try {
+      const res = await fetch(`/api/courses/${quiz.course_id}/assessments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'quiz',
+          title: quiz.title,
+          instructions: quiz.instructions || '',
+          is_published: false
+        })
+      });
+
+      if (res.ok) {
+        const assessment = await res.json();
+        const assessmentId = assessment.id || quiz.id;
+
+        if (quiz.questions && quiz.questions.length > 0) {
+          for (let i = 0; i < quiz.questions.length; i++) {
+            const q = quiz.questions[i];
+            await fetch(`/api/assessments/${assessmentId}/questions`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                position: i + 1,
+                kind: q.kind || 'multiple_choice',
+                prompt: q.prompt,
+                points: 1.0,
+                explanation: '',
+                topic_ids: [q.topic_id || 1],
+                options: q.options.map((opt, oIdx) => ({
+                  position: oIdx + 1,
+                  text: opt.text,
+                  is_correct: !!opt.is_correct
+                }))
+              })
+            }).catch(() => undefined);
+          }
+        }
+
+        await fetch(`/api/assessments/${assessmentId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_published: true })
+        }).catch(() => undefined);
+      }
+    } catch (err) {
+      console.warn('Lỗi gọi API lưu quiz, giữ lại bản sao lưu localStorage:', err);
+    }
   }
 };
-
-function id(n: number) {
-  return n;
-}

@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
-import { Button, FormInput } from '../../components';
+import React, { useState, useEffect } from 'react';
+import { FormInput } from '../../components';
 import type { TopicOut, CourseCreate } from '../../types/course';
 import { courseService } from '../../services/courseService';
+import styles from './InstructorWorkspace.module.css';
 
 interface NewCourseProps {
   onCancel: () => void;
@@ -56,18 +57,22 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-6">
+    <div className={styles.container} style={{ maxWidth: '840px' }}>
       {/* Header & Breadcrumb */}
-      <div>
-        <span className="text-xs uppercase tracking-wider text-gray-500 font-semibold">INSTRUCTOR</span>
-        <h1 className="text-2xl font-bold text-gray-900 mt-1">New Course</h1>
-        <p className="text-sm text-gray-500">My Courses / New Course</p>
+      <div style={{ marginBottom: '24px' }}>
+        <span className={styles.eyebrow}>INSTRUCTOR</span>
+        <h1 className={styles.title}>New Course</h1>
+        <p className={styles.subtitle}>My Courses / New Course</p>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6 space-y-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-800 border-b pb-3">Course details</h2>
+      <div className={styles.formCard}>
+        <h2 className={styles.formCardTitle}>Course details</h2>
 
-        {error && <p className="text-sm text-red-600 bg-red-50 p-2 rounded">{error}</p>}
+        {error && (
+          <div className={styles.alertError} role="alert">
+            {error}
+          </div>
+        )}
 
         <FormInput
           label="Course title"
@@ -102,16 +107,18 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
 
         {/* Cover Image Placeholder */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Cover image</label>
-          <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center text-gray-500 hover:border-gray-400 cursor-pointer">
-            <span className="text-2xl block mb-1">📤</span>
-            <span className="text-sm font-medium">Drop an image here or browse files</span>
-            <p className="text-xs text-gray-400 mt-1">PNG or JPG · Maximum 10 MB</p>
+          <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>
+            Cover image
+          </label>
+          <div className={styles.uploadBox}>
+            <span style={{ fontSize: '28px', display: 'block', marginBottom: '4px' }}>📤</span>
+            <span style={{ fontSize: '0.875rem', fontWeight: 500, color: '#4b5563' }}>Drop an image here or browse files</span>
+            <p style={{ fontSize: '0.75rem', color: '#9ca3af', margin: '4px 0 0 0' }}>PNG or JPG · Maximum 10 MB</p>
           </div>
         </div>
 
         {/* Category & Difficulty level */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        <div className={styles.twoColRow}>
           <FormInput
             label="Category"
             name="category"
@@ -122,17 +129,19 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
           />
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Difficulty level</label>
-            <div className="flex gap-4 items-center pt-2">
+            <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, color: '#374151', marginBottom: '8px' }}>
+              Difficulty level
+            </label>
+            <div className={styles.radioGroup}>
               {(['beginner', 'intermediate', 'advanced'] as const).map((lvl) => (
-                <label key={lvl} className="flex items-center gap-1.5 text-sm cursor-pointer capitalize">
+                <label key={lvl} className={styles.radioLabel}>
                   <input
                     type="radio"
                     name="level"
                     value={lvl}
                     checked={level === lvl}
                     onChange={() => setLevel(lvl)}
-                    className="h-4 w-4 text-blue-600"
+                    style={{ cursor: 'pointer' }}
                   />
                   {lvl}
                 </label>
@@ -142,16 +151,29 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
         </div>
 
         {/* Action Buttons */}
-        <div className="flex justify-end gap-3 pt-4 border-t">
-          <Button type="button" onClick={onCancel} ariaLabel="Cancel course creation">
+        <div className={styles.actionRow}>
+          <button
+            type="button"
+            onClick={onCancel}
+            className={styles.btnOutline}
+            aria-label="Cancel course creation"
+          >
             Cancel
-          </Button>
-          <Button type="button" onClick={handleSaveDraft} ariaLabel="Save course draft">
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveDraft}
+            className={styles.btnPrimary}
+            aria-label="Save course draft"
+          >
             Save Draft
-          </Button>
+          </button>
         </div>
       </div>
-      <p className="text-xs text-gray-400">Creates empty course shell → opens Course Editor</p>
+
+      <p className={styles.hintText}>
+        Creates empty course shell → opens Course Editor
+      </p>
     </div>
   );
 };

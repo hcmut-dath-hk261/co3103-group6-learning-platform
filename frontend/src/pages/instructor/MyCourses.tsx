@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
-import { Button } from '../../components';
+import React, { useState, useEffect } from 'react';
 import type { CourseOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
+import styles from './InstructorWorkspace.module.css';
 
 interface MyCoursesProps {
   onCreateCourse: () => void;
@@ -30,53 +30,57 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
   });
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className={styles.container}>
       {/* Top Header */}
-      <div className="flex justify-between items-start">
+      <div className={styles.headerRow}>
         <div>
-          <span className="text-xs uppercase tracking-wider text-gray-500 font-semibold">INSTRUCTOR</span>
-          <h1 className="text-2xl font-bold text-gray-900 mt-1">My Courses</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Create, organize, and publish your learning content.</p>
+          <span className={styles.eyebrow}>INSTRUCTOR</span>
+          <h1 className={styles.title}>My Courses</h1>
+          <p className={styles.subtitle}>Create, organize, and publish your learning content.</p>
         </div>
-        <Button
+        <button
           type="button"
           onClick={onCreateCourse}
-          ariaLabel="Tạo khóa học mới"
+          className={styles.btnPrimary}
+          aria-label="Tạo khóa học mới"
         >
           + Create New Course
-        </Button>
+        </button>
       </div>
 
       {/* Tabs & Search Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 border-b border-gray-200 pb-2">
-        <div className="flex space-x-6 text-sm font-medium">
+      <div className={styles.filterRow}>
+        <div className={styles.tabGroup}>
           <button
+            type="button"
             onClick={() => setActiveTab('all')}
-            className={`pb-2 ${activeTab === 'all' ? 'border-b-2 border-gray-900 text-gray-900 font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`${styles.tabBtn} ${activeTab === 'all' ? styles.tabBtnActive : ''}`}
           >
             All courses ({courses.length})
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('published')}
-            className={`pb-2 ${activeTab === 'published' ? 'border-b-2 border-gray-900 text-gray-900 font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`${styles.tabBtn} ${activeTab === 'published' ? styles.tabBtnActive : ''}`}
           >
             Published ({publishedCount})
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('draft')}
-            className={`pb-2 ${activeTab === 'draft' ? 'border-b-2 border-gray-900 text-gray-900 font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`${styles.tabBtn} ${activeTab === 'draft' ? styles.tabBtnActive : ''}`}
           >
             Draft ({draftCount})
           </button>
         </div>
 
-        <div className="w-full sm:w-72">
+        <div>
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="🔍 Search my courses"
-            className="w-full border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gray-800"
+            className={styles.searchInput}
             aria-label="Search my courses"
           />
         </div>
@@ -84,39 +88,44 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
 
       {/* Course Cards Grid */}
       {filteredCourses.length === 0 ? (
-        <div className="text-center py-16 bg-gray-50 border border-dashed rounded-lg">
-          <p className="text-gray-500 text-sm">No courses found matching your criteria.</p>
+        <div className={styles.emptyState}>
+          <p>No courses found matching your criteria.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className={styles.courseGrid}>
           {filteredCourses.map((c) => (
-            <div key={c.id} className="border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm flex flex-col justify-between">
+            <div key={c.id} className={styles.courseCard}>
               <div>
-                {/* Cover Placeholder */}
-                <div className="h-40 bg-gray-100 border-b flex flex-col items-center justify-center text-gray-400">
-                  <span className="text-2xl">🖼️</span>
-                  <span className="text-xs mt-1">Course cover image</span>
+                {/* Cover Placeholder theo đúng Figma */}
+                <div className={styles.courseCover}>
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" strokeWidth="1.5">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                  </svg>
+                  <span style={{ marginTop: '8px' }}>Course cover image</span>
                 </div>
-                <div className="p-4 space-y-2">
-                  <h3 className="font-semibold text-gray-900 text-base line-clamp-1">{c.title}</h3>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-xs px-2 py-0.5 rounded font-medium ${c.status === 'published' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}>
+                <div className={styles.courseBody}>
+                  <h3 className={styles.courseTitle}>{c.title}</h3>
+                  <div className={styles.courseMeta}>
+                    <span className={c.status === 'published' ? styles.badgePublished : styles.badgeDraft}>
                       {c.status === 'published' ? 'Published' : 'Draft'}
                     </span>
-                    <span className="text-xs text-gray-500">0 students</span>
+                    <span>0 students</span>
                   </div>
                 </div>
               </div>
 
-              <div className="p-4 pt-0 flex justify-between items-center border-t border-gray-50 mt-2">
-                <span className="text-xs text-gray-500">Course id: #{c.id}</span>
-                <Button
+              <div className={styles.cardFooter}>
+                <span style={{ fontSize: '0.75rem', color: '#71717a' }}>Course id: #{c.id}</span>
+                <button
                   type="button"
                   onClick={() => onEditCourse(c.id)}
-                  ariaLabel={`Edit course ${c.title}`}
+                  className={styles.btnOutline}
+                  aria-label={`Edit course ${c.title}`}
                 >
                   Edit Course
-                </Button>
+                </button>
               </div>
             </div>
           ))}
@@ -124,7 +133,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
       )}
 
       {/* Footer Info */}
-      <div className="pt-4 text-xs text-gray-400 border-t">
+      <div className={styles.footerText}>
         {courses.length} courses · Last updated {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
       </div>
     </div>
