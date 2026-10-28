@@ -14,11 +14,13 @@ Owner: backend assessment and interaction. Written to the rules in [`../api-conv
 | `PATCH` | `/api/questions/{question_id}` | `instructor (owner), admin` | Body `QuestionUpdate` | 200 `QuestionInstructorOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`, `topic_not_found`; 409 `position_taken`, `assessment_has_attempts`; 422 `validation_error`, `no_correct_option` |
 | `DELETE` | `/api/questions/{question_id}` | `instructor (owner), admin` | Nothing | 204 Nothing | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `assessment_has_attempts` |
 | `GET` | `/api/assessments/{assessment_id}/attempts` | `learner (enrolled), instructor (owner), admin` | Query: `page`, `page_size` | 200 `Page[AttemptOut]`, ordered by `id` (learners see only their own attempts; the course owner instructor and admin see all attempts) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_enrolled`, `not_course_owner`; 404 `not_found`; 422 `validation_error` |
+| `GET` | `/api/me/attempts` | `signed in` | Query: `page`, `page_size`, `course_id`, `status` (`in_progress`, `submitted`, `graded`) | 200 `Page[MyAttemptOut]`, ordered by `-started_at`, `-id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 422 `validation_error` |
 | `POST` | `/api/assessments/{assessment_id}/attempts` | `learner (enrolled)` | Nothing | 201 `AttemptOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_enrolled`; 404 `not_found` (also returned if unpublished); 409 `already_in_progress`, `deadline_passed`, `max_attempts_reached` |
 | `GET` | `/api/attempts/{attempt_id}` | `learner (attempt owner), instructor (owner), admin` | Nothing | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_attempt_owner`, `not_course_owner`; 404 `not_found` |
 | `PATCH` | `/api/attempts/{attempt_id}` | `learner (attempt owner)` | Body `AttemptUpdate` | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_attempt_owner`; 404 `not_found`; 409 `attempt_not_in_progress`, `deadline_passed`; 422 `validation_error`, `invalid_option_for_assessment` |
 | `POST` | `/api/attempts/{attempt_id}/submit` | `learner (attempt owner)` | Nothing | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_attempt_owner`; 404 `not_found`; 409 `attempt_not_in_progress`, `deadline_passed` |
 | `POST` | `/api/attempts/{attempt_id}/grade` | `instructor (owner), admin` | Body `AttemptGradeIn` | 200 `AttemptDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `attempt_not_submitted`; 422 `validation_error` |
+
 
 ### Quiz rules
 
@@ -185,6 +187,27 @@ Learners receive `QuestionOut` when viewing an assessment before submitting; it 
 | `feedback` | string | yes | |
 | `graded_by_id` | integer | yes | |
 | `graded_at` | time | yes | UTC |
+
+`MyAttemptOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | |
+| `assessment_id` | integer | no | |
+| `user_id` | integer | no | |
+| `status` | `AttemptStatus` | no | Enum: `in_progress`, `submitted`, or `graded` |
+| `started_at` | time | no | UTC |
+| `submitted_at` | time | yes | UTC |
+| `score` | decimal | yes | |
+| `max_score` | decimal | yes | |
+| `file_key` | string | yes | Used for file submission assignments |
+| `feedback` | string | yes | |
+| `graded_by_id` | integer | yes | |
+| `graded_at` | time | yes | UTC |
+| `assessment_title` | string | no | Title of the assessment |
+| `assessment_kind` | `AssessmentKind` | no | Enum: `quiz` or `assignment` |
+| `course_id` | integer | no | Course that owns the assessment |
+| `course_title` | string | no | Title of the course |
 
 `AttemptAnswerOut`
 

@@ -25,7 +25,7 @@ from app.models.courses import (
     EnrolmentStatus,
 )
 from app.models.recommender import QuestionTopic, Topic, TopicMastery
-from app.models.users import Role, User
+from app.models.users import AccountStatus, Role, User
 from tests.conftest import needs_db
 
 pytestmark = needs_db
@@ -631,3 +631,105 @@ def test_instructor_cannot_take_quiz(client, world):
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "forbidden_role"
+
+# ---------- Lịch sử các lượt làm bài của học viên (#52) ----------
+
+
+def test_my_attempts_returns_only_caller_attempts_including_left_courses(
+    client, world, db_session
+):
+    other = _user(db_session, "other")
+    _enrol(db_session, other, world["course"])
+    mine = _start(client, world)
+    _submit(client, world, mine)
+    client.post(f"/api/assessments/{world['quiz'].id}/attempts", headers=_bearer(other))
+
+    # Học viên rời khoá sau khi làm bài vẫn phải thấy lại lịch sử của mình.
+    enrolment = db_session.scalar(
+        select(Enrolment).where(
+            Enrolment.user_id == world["learner"].id,
+            Enrolment.course_id == world["course"].id,
+        )
+    )
+    enrolment.status = EnrolmentStatus.LEFT
+    db_session.flush()
+
+    response = client.get("/api/me/attempts", headers=_bearer(world["learner"]))
+
+    assert response.status_code == 200, response.json()
+    page = response.json()
+    assert page["total"] == 1
+    assert [item["id"] for item in page["items"]] == [mine]
+    item = page["items"][0]
+    assert item["assessment_title"] == world["quiz"].title
+    assert item["assessment_kind"] == "quiz"
+    assert item["course_id"] == world["course"].id
+    assert item["course_title"] == world["course"].title
+
+
+def test_my_attempts_orders_newest_first_and_filters_by_course_and_status(
+    client, world, db_session
+):
+    learner = world["learner"]
+    second_course = _course(db_session, world["owner"], "sql")
+    _enrol(db_session, learner, second_course)
+    second_quiz = _quiz(db_session, second_course, title="SQL Quiz")
+
+    t1 = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
+    t2 = datetime(2026, 10, 2, 8, 0, tzinfo=UTC)
+
+    a1 = Attempt(
+        assessment_id=world["quiz"].id,
+        user_id=learner.id,
+        status=AttemptStatus.GRADED,
+        started_at=t1,
+        submitted_at=t1,
+        graded_at=t1,
+    )
+    a2 = Attempt(
+        assessment_id=world["quiz"].id,
+        user_id=learner.id,
+        status=AttemptStatus.IN_PROGRESS,
+        started_at=t2,
+    )
+    a3 = Attempt(
+        assessment_id=second_quiz.id,
+        user_id=learner.id,
+        status=AttemptStatus.SUBMITTED,
+        started_at=t2,
+        submitted_at=t2,
+    )
+    db_session.add_all([a1, a2, a3])
+    db_session.flush()
+
+    # Mặc định: started_at giảm dần, nếu bằng nhau thì id giảm dần -> [a3, a2, a1].
+    all_items = client.get("/api/me/attempts", headers=_bearer(learner)).json()["items"]
+    assert [item["id"] for item in all_items] == [a3.id, a2.id, a1.id]
+
+    by_course = client.get(
+        f"/api/me/attempts?course_id={world['course'].id}", headers=_bearer(learner)
+    ).json()["items"]
+    assert [item["id"] for item in by_course] == [a2.id, a1.id]
+
+    by_status = client.get(
+        "/api/me/attempts?status=in_progress", headers=_bearer(learner)
+    ).json()["items"]
+    assert [item["id"] for item in by_status] == [a2.id]
+
+    combined = client.get(
+        f"/api/me/attempts?course_id={world['course'].id}&status=graded",
+        headers=_bearer(learner),
+    ).json()["items"]
+    assert [item["id"] for item in combined] == [a1.id]
+
+
+def test_my_attempts_requires_active_signed_in_user(client, world, db_session):
+    unauth = client.get("/api/me/attempts")
+    assert unauth.status_code == 401
+    assert unauth.json()["error"]["code"] == "not_authenticated"
+
+    world["learner"].status = AccountStatus.SUSPENDED
+    db_session.flush()
+    suspended = client.get("/api/me/attempts", headers=_bearer(world["learner"]))
+    assert suspended.status_code == 403
+    assert suspended.json()["error"]["code"] == "account_suspended"

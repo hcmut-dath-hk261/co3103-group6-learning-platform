@@ -41,8 +41,10 @@ from app.schemas.assessment import (
     AssessmentUpdate,
     AttemptAnswerOut,
     AttemptDetailOut,
+    AttemptListParams,
     AttemptOut,
     AttemptUpdate,
+    MyAttemptOut,
     OptionCreate,
     OptionInstructorOut,
     OptionOut,
@@ -577,6 +579,39 @@ def list_attempts(
         stmt = stmt.where(Attempt.user_id == user.id)
     return paginate(session, stmt, params)
 
+@router.get("/me/attempts", response_model=Page[MyAttemptOut])
+def list_my_attempts(
+    user: CurrentUser,
+    session: DbSession,
+    params: Annotated[AttemptListParams, Query()],
+) -> dict:
+    stmt = (
+        select(Attempt, Assessment, Course)
+        .join(Assessment, Assessment.id == Attempt.assessment_id)
+        .join(Course, Course.id == Assessment.course_id)
+        .where(Attempt.user_id == user.id)
+        .order_by(Attempt.started_at.desc(), Attempt.id.desc())
+    )
+    if params.course_id is not None:
+        stmt = stmt.where(Assessment.course_id == params.course_id)
+    if params.status is not None:
+        stmt = stmt.where(Attempt.status == params.status)
+
+    total = session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
+    rows = session.execute(
+        stmt.limit(params.page_size).offset((params.page - 1) * params.page_size)
+    ).all()
+    items = [
+        MyAttemptOut(
+            **AttemptOut.model_validate(attempt).model_dump(),
+            assessment_title=assessment.title,
+            assessment_kind=assessment.kind,
+            course_id=course.id,
+            course_title=course.title,
+        )
+        for attempt, assessment, course in rows
+    ]
+    return {"items": items, "total": total, "page": params.page, "page_size": params.page_size}
 
 @router.post(
     "/assessments/{assessment_id}/attempts",
