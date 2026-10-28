@@ -579,6 +579,7 @@ def list_attempts(
         stmt = stmt.where(Attempt.user_id == user.id)
     return paginate(session, stmt, params)
 
+
 @router.get("/me/attempts", response_model=Page[MyAttemptOut])
 def list_my_attempts(
     user: CurrentUser,
@@ -612,6 +613,7 @@ def list_my_attempts(
         for attempt, assessment, course in rows
     ]
     return {"items": items, "total": total, "page": params.page, "page_size": params.page_size}
+
 
 @router.post(
     "/assessments/{assessment_id}/attempts",

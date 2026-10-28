@@ -632,12 +632,11 @@ def test_instructor_cannot_take_quiz(client, world):
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "forbidden_role"
 
+
 # ---------- Lịch sử các lượt làm bài của học viên (#52) ----------
 
 
-def test_my_attempts_returns_only_caller_attempts_including_left_courses(
-    client, world, db_session
-):
+def test_my_attempts_returns_only_caller_attempts(client, world, db_session):
     other = _user(db_session, "other")
     _enrol(db_session, other, world["course"])
     mine = _start(client, world)
@@ -667,9 +666,7 @@ def test_my_attempts_returns_only_caller_attempts_including_left_courses(
     assert item["course_title"] == world["course"].title
 
 
-def test_my_attempts_orders_newest_first_and_filters_by_course_and_status(
-    client, world, db_session
-):
+def test_my_attempts_orders_and_filters(client, world, db_session):
     learner = world["learner"]
     second_course = _course(db_session, world["owner"], "sql")
     _enrol(db_session, learner, second_course)
@@ -706,30 +703,28 @@ def test_my_attempts_orders_newest_first_and_filters_by_course_and_status(
     all_items = client.get("/api/me/attempts", headers=_bearer(learner)).json()["items"]
     assert [item["id"] for item in all_items] == [a3.id, a2.id, a1.id]
 
-    by_course = client.get(
-        f"/api/me/attempts?course_id={world['course'].id}", headers=_bearer(learner)
-    ).json()["items"]
+    course_url = f"/api/me/attempts?course_id={world['course'].id}"
+    by_course = client.get(course_url, headers=_bearer(learner)).json()["items"]
     assert [item["id"] for item in by_course] == [a2.id, a1.id]
 
-    by_status = client.get(
-        "/api/me/attempts?status=in_progress", headers=_bearer(learner)
-    ).json()["items"]
+    status_url = "/api/me/attempts?status=in_progress"
+    by_status = client.get(status_url, headers=_bearer(learner)).json()["items"]
     assert [item["id"] for item in by_status] == [a2.id]
 
-    combined = client.get(
-        f"/api/me/attempts?course_id={world['course'].id}&status=graded",
-        headers=_bearer(learner),
-    ).json()["items"]
+    combined_url = f"/api/me/attempts?course_id={world['course'].id}&status=graded"
+    combined = client.get(combined_url, headers=_bearer(learner)).json()["items"]
     assert [item["id"] for item in combined] == [a1.id]
 
 
-def test_my_attempts_requires_active_signed_in_user(client, world, db_session):
+def test_my_attempts_requires_active_user(client, db_session):
     unauth = client.get("/api/me/attempts")
     assert unauth.status_code == 401
     assert unauth.json()["error"]["code"] == "not_authenticated"
 
-    world["learner"].status = AccountStatus.SUSPENDED
+    banned = _user(db_session, "banned")
+    banned.status = AccountStatus.SUSPENDED
     db_session.flush()
-    suspended = client.get("/api/me/attempts", headers=_bearer(world["learner"]))
+
+    suspended = client.get("/api/me/attempts", headers=_bearer(banned))
     assert suspended.status_code == 403
     assert suspended.json()["error"]["code"] == "account_suspended"
