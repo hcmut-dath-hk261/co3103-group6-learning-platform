@@ -1,11 +1,22 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.courses import CourseLevel, CourseStatus, EnrolmentStatus, MaterialKind
 from app.models.recommender import TopicRole
 from app.pagination import PageParams
+
+SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+
+
+def _trimmed_title(value: str | None) -> str | None:
+    if value is None:
+        return None
+    trimmed = value.strip()
+    if not (1 <= len(trimmed) <= 200):
+        raise ValueError("title must be 1 to 200 characters after trimming spaces")
+    return trimmed
 
 
 class CourseListParams(PageParams):
@@ -13,6 +24,13 @@ class CourseListParams(PageParams):
     topic: str | None = None
     level: CourseLevel | None = None
     sort: Literal["-published_at", "title", "-created_at"] = "-published_at"
+
+
+class MyCourseListParams(PageParams):
+    q: str | None = None
+    status: CourseStatus | None = None
+    level: CourseLevel | None = None
+    sort: Literal["-updated_at", "-created_at", "title"] = "-updated_at"
 
 
 class EnrolmentListParams(PageParams):
@@ -130,3 +148,90 @@ class EnrolmentOut(BaseModel):
     last_lesson_id: int | None = None
     completed_lesson_ids: list[int]
     total_lessons: int
+
+
+class CourseTopicIn(BaseModel):
+    topic_id: int
+    role: TopicRole
+    weight: float = Field(1.0, gt=0.0, le=1.0)
+
+
+def _distinct_course_topics(topics: list[CourseTopicIn] | None) -> list[CourseTopicIn] | None:
+    if topics is None:
+        return None
+    if len({(t.topic_id, t.role) for t in topics}) != len(topics):
+        raise ValueError("duplicate (topic_id, role) in course topics")
+    return topics
+
+
+class CourseCreate(BaseModel):
+    slug: str = Field(min_length=1, max_length=120, pattern=SLUG_PATTERN)
+    title: str = Field(min_length=1, max_length=200)
+    summary: str = ""
+    level: CourseLevel
+    topics: list[CourseTopicIn] = Field(default_factory=list)
+
+    _check_title = field_validator("title")(_trimmed_title)
+    _check_topics = field_validator("topics")(_distinct_course_topics)
+
+
+class CourseUpdate(BaseModel):
+    slug: str = Field(None, min_length=1, max_length=120, pattern=SLUG_PATTERN)
+    title: str = Field(None, min_length=1, max_length=200)
+    summary: str = None
+    level: CourseLevel = None
+    topics: list[CourseTopicIn] = None
+    instructor_id: int = None
+
+    _check_title = field_validator("title")(_trimmed_title)
+    _check_topics = field_validator("topics")(_distinct_course_topics)
+
+
+class ChapterCreate(BaseModel):
+    position: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=200)
+
+    _check_title = field_validator("title")(_trimmed_title)
+
+
+class ChapterUpdate(BaseModel):
+    position: int = Field(None, ge=1)
+    title: str = Field(None, min_length=1, max_length=200)
+
+    _check_title = field_validator("title")(_trimmed_title)
+
+
+class LessonCreate(BaseModel):
+    position: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=200)
+    summary: str = ""
+
+    _check_title = field_validator("title")(_trimmed_title)
+
+
+class LessonUpdate(BaseModel):
+    position: int = Field(None, ge=1)
+    title: str = Field(None, min_length=1, max_length=200)
+    summary: str = None
+
+    _check_title = field_validator("title")(_trimmed_title)
+
+
+class MaterialCreate(BaseModel):
+    position: int = Field(ge=1)
+    kind: MaterialKind
+    title: str = Field(min_length=1, max_length=200)
+    body: str | None = None
+    url: str | None = Field(None, max_length=500)
+
+    _check_title = field_validator("title")(_trimmed_title)
+
+
+class MaterialUpdate(BaseModel):
+    position: int = Field(None, ge=1)
+    kind: MaterialKind = None
+    title: str = Field(None, min_length=1, max_length=200)
+    body: str | None = None
+    url: str | None = Field(None, max_length=500)
+
+    _check_title = field_validator("title")(_trimmed_title)

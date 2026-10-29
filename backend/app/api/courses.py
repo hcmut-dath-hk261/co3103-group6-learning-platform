@@ -9,13 +9,14 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import exists, func, or_, select
+from fastapi import APIRouter, Depends, Query, Response, status
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.auth import CurrentUser, OptionalUser
+from app.auth import CurrentUser, OptionalUser, require_role
 from app.db import get_session
 from app.errors import ApiError
+from app.models.admin import AuditLog
 from app.models.courses import (
     Chapter,
     Course,
@@ -28,25 +29,37 @@ from app.models.courses import (
     MaterialKind,
 )
 from app.models.recommender import CourseTopic, Recommendation, Topic, TopicRole
-from app.models.users import Role, User
+from app.models.users import AccountStatus, Role, User
 from app.pagination import Page, paginate
 from app.schemas.courses import (
+    ChapterCreate,
     ChapterOut,
+    ChapterUpdate,
+    CourseCreate,
     CourseDetailOut,
     CourseListParams,
     CourseOut,
     CourseSummaryOut,
+    CourseTopicIn,
     CourseTopicOut,
+    CourseUpdate,
     EnrolmentListParams,
     EnrolmentOut,
     EnrolmentUpdate,
+    LessonCreate,
     LessonDetailOut,
     LessonOut,
+    LessonUpdate,
+    MaterialCreate,
     MaterialOut,
+    MaterialUpdate,
+    MyCourseListParams,
     TopicOut,
 )
 
 router = APIRouter(tags=["courses"])
+
+Authors = Annotated[User, Depends(require_role(Role.INSTRUCTOR, Role.ADMIN))]
 
 # Thứ tự sắp xếp cho từng giá trị của ?sort=. Mọi thứ tự đều kết thúc bằng id để hai trang không
 # bao giờ chứa cùng một khoá học.
@@ -54,6 +67,12 @@ _SORTS = {
     "-published_at": (Course.published_at.desc().nulls_last(), Course.id),
     "title": (Course.title, Course.id),
     "-created_at": (Course.created_at.desc(), Course.id),
+}
+
+_MY_COURSE_SORTS = {
+    "-updated_at": (Course.updated_at.desc(), Course.id),
+    "-created_at": (Course.created_at.desc(), Course.id),
+    "title": (Course.title, Course.id),
 }
 
 
@@ -640,3 +659,574 @@ def complete_lesson(
 
     session.commit()
     return _build_enrolment_out(session, enrolment)
+
+
+# ---------- Authoring and administration (#38) ----------
+
+
+def _require_course_owner(user: User, course: Course) -> None:
+    if not _can_see_unpublished(user, course):
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "not_course_owner",
+            "Only the course owner or an administrator can modify this course",
+        )
+
+
+def _get_owned_course(session: Session, course_id: int, user: User) -> Course:
+    course = session.get(Course, course_id)
+    if course is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Course not found")
+    _require_course_owner(user, course)
+    return course
+
+
+def _build_course_detail(session: Session, course: Course) -> CourseDetailOut:
+    card = _course_cards(session, [course])[0]
+    return CourseDetailOut(
+        **card.model_dump(),
+        prerequisite_courses=_prerequisite_courses(session, course, card.topics),
+        chapters=_syllabus(session, course.id),
+    )
+
+
+def _ensure_slug_available(
+    session: Session, slug: str, exclude_course_id: int | None = None
+) -> None:
+    stmt = select(Course.id).where(Course.slug == slug)
+    if exclude_course_id is not None:
+        stmt = stmt.where(Course.id != exclude_course_id)
+    if session.scalar(stmt) is not None:
+        raise ApiError(status.HTTP_409_CONFLICT, "slug_taken", "Course slug is already taken")
+
+
+def _replace_course_topics(
+    session: Session, course_id: int, topics: Sequence[CourseTopicIn]
+) -> None:
+    if topics:
+        topic_ids = {t.topic_id for t in topics}
+        existing = set(session.scalars(select(Topic.id).where(Topic.id.in_(topic_ids))).all())
+        if existing != topic_ids:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "unknown_topic",
+                "One or more topic_id values do not exist",
+            )
+    session.execute(delete(CourseTopic).where(CourseTopic.course_id == course_id))
+    for item in topics:
+        session.add(
+            CourseTopic(
+                course_id=course_id,
+                topic_id=item.topic_id,
+                role=item.role,
+                weight=item.weight,
+            )
+        )
+
+
+@router.get("/me/courses", response_model=Page[CourseOut])
+def list_my_courses(
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+    params: Annotated[MyCourseListParams, Query()],
+) -> dict:
+    stmt = select(Course).where(Course.instructor_id == user.id)
+    if params.q:
+        pattern = _like_pattern(params.q)
+        stmt = stmt.where(
+            or_(
+                Course.title.ilike(pattern, escape="\\"),
+                Course.summary.ilike(pattern, escape="\\"),
+            )
+        )
+    if params.status is not None:
+        stmt = stmt.where(Course.status == params.status)
+    if params.level is not None:
+        stmt = stmt.where(Course.level == params.level)
+    page = paginate(session, stmt.order_by(*_MY_COURSE_SORTS[params.sort]), params)
+    page["items"] = _course_cards(session, page["items"])
+    return page
+
+
+@router.post("/courses", response_model=CourseDetailOut, status_code=status.HTTP_201_CREATED)
+def create_course(
+    body: CourseCreate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> CourseDetailOut:
+    _ensure_slug_available(session, body.slug)
+    course = Course(
+        instructor_id=user.id,
+        slug=body.slug,
+        title=body.title,
+        summary=body.summary,
+        level=body.level,
+        status=CourseStatus.DRAFT,
+    )
+    session.add(course)
+    session.flush()
+    _replace_course_topics(session, course.id, body.topics)
+    session.commit()
+    return _build_course_detail(session, course)
+
+
+@router.patch("/courses/{course_id}", response_model=CourseDetailOut)
+def update_course(
+    course_id: int,
+    body: CourseUpdate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> CourseDetailOut:
+    course = _get_owned_course(session, course_id, user)
+
+    if body.instructor_id is not None:
+        if user.role != Role.ADMIN:
+            raise ApiError(
+                status.HTTP_403_FORBIDDEN,
+                "forbidden_role",
+                "Only administrators can change instructor_id",
+            )
+        new_owner = session.get(User, body.instructor_id)
+        if (
+            new_owner is None
+            or new_owner.role != Role.INSTRUCTOR
+            or new_owner.status != AccountStatus.ACTIVE
+        ):
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "not_an_instructor",
+                "New owner must be an active instructor",
+            )
+        if body.instructor_id != course.instructor_id:
+            session.add(
+                AuditLog(
+                    actor_id=user.id,
+                    action="course.reassign",
+                    target_type="course",
+                    target_id=course.id,
+                    details={"from": course.instructor_id, "to": body.instructor_id},
+                )
+            )
+            course.instructor_id = body.instructor_id
+
+    if body.slug is not None and body.slug != course.slug:
+        _ensure_slug_available(session, body.slug, exclude_course_id=course.id)
+        course.slug = body.slug
+    if body.title is not None:
+        course.title = body.title
+    if body.summary is not None:
+        course.summary = body.summary
+    if body.level is not None:
+        course.level = body.level
+    if body.topics is not None:
+        _replace_course_topics(session, course.id, body.topics)
+
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return _build_course_detail(session, course)
+
+
+@router.post("/courses/{course_id}/publish", response_model=CourseDetailOut)
+def publish_course(
+    course_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> CourseDetailOut:
+    course = _get_owned_course(session, course_id, user)
+    if course.status == CourseStatus.PUBLISHED:
+        raise ApiError(status.HTTP_409_CONFLICT, "already_published", "Course is already published")
+
+    has_content = session.scalar(
+        select(
+            exists().where(
+                Chapter.course_id == course.id,
+                Lesson.chapter_id == Chapter.id,
+                Material.lesson_id == Lesson.id,
+            )
+        )
+    )
+    if not has_content:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "empty_course",
+            "Course must have at least one chapter, lesson, and material to publish",
+        )
+
+    now = datetime.now(UTC)
+    course.status = CourseStatus.PUBLISHED
+    if course.published_at is None:
+        course.published_at = now
+    course.updated_at = now
+    session.commit()
+    return _build_course_detail(session, course)
+
+
+@router.post("/courses/{course_id}/unpublish", response_model=CourseDetailOut)
+def unpublish_course(
+    course_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> CourseDetailOut:
+    course = _get_owned_course(session, course_id, user)
+    if course.status != CourseStatus.PUBLISHED:
+        raise ApiError(status.HTTP_409_CONFLICT, "not_published", "Course is not published")
+
+    course.status = CourseStatus.UNPUBLISHED
+    course.updated_at = datetime.now(UTC)
+    if user.role == Role.ADMIN:
+        session.add(
+            AuditLog(
+                actor_id=user.id,
+                action="course.unpublish",
+                target_type="course",
+                target_id=course.id,
+                details={},
+            )
+        )
+    session.commit()
+    return _build_course_detail(session, course)
+
+
+def _ensure_no_enrolments(session: Session, course_id: int) -> None:
+    has_enrolments = session.scalar(select(exists().where(Enrolment.course_id == course_id)))
+    if has_enrolments:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "course_has_enrolments",
+            "Cannot delete content from a course that has enrolments",
+        )
+
+
+def _get_owned_chapter(session: Session, chapter_id: int, user: User) -> tuple[Chapter, Course]:
+    row = session.execute(
+        select(Chapter, Course)
+        .join(Course, Course.id == Chapter.course_id)
+        .where(Chapter.id == chapter_id)
+    ).first()
+    if row is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Chapter not found")
+    chapter, course = row
+    _require_course_owner(user, course)
+    return chapter, course
+
+
+def _get_owned_lesson(
+    session: Session, lesson_id: int, user: User
+) -> tuple[Lesson, Chapter, Course]:
+    row = session.execute(
+        select(Lesson, Chapter, Course)
+        .join(Chapter, Chapter.id == Lesson.chapter_id)
+        .join(Course, Course.id == Chapter.course_id)
+        .where(Lesson.id == lesson_id)
+    ).first()
+    if row is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Lesson not found")
+    lesson, chapter, course = row
+    _require_course_owner(user, course)
+    return lesson, chapter, course
+
+
+def _get_owned_material(
+    session: Session, material_id: int, user: User
+) -> tuple[Material, Lesson, Chapter, Course]:
+    row = session.execute(
+        select(Material, Lesson, Chapter, Course)
+        .join(Lesson, Lesson.id == Material.lesson_id)
+        .join(Chapter, Chapter.id == Lesson.chapter_id)
+        .join(Course, Course.id == Chapter.course_id)
+        .where(Material.id == material_id)
+    ).first()
+    if row is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Material not found")
+    material, lesson, chapter, course = row
+    _require_course_owner(user, course)
+    return material, lesson, chapter, course
+
+
+def _build_chapter_out(session: Session, chapter: Chapter) -> ChapterOut:
+    for item in _syllabus(session, chapter.course_id):
+        if item.id == chapter.id:
+            return item
+    return ChapterOut(
+        id=chapter.id,
+        course_id=chapter.course_id,
+        position=chapter.position,
+        title=chapter.title,
+        lessons=[],
+    )
+
+
+def _build_lesson_detail(session: Session, lesson: Lesson, course_id: int) -> LessonDetailOut:
+    materials = session.scalars(
+        select(Material).where(Material.lesson_id == lesson.id).order_by(Material.position)
+    ).all()
+    course_lessons = _course_lessons(session, course_id)
+    lesson_ids = [item.id for item in course_lessons]
+    idx = lesson_ids.index(lesson.id) if lesson.id in lesson_ids else -1
+    prev_id = lesson_ids[idx - 1] if idx > 0 else None
+    next_id = lesson_ids[idx + 1] if 0 <= idx < len(lesson_ids) - 1 else None
+    return LessonDetailOut(
+        id=lesson.id,
+        chapter_id=lesson.chapter_id,
+        course_id=course_id,
+        position=lesson.position,
+        title=lesson.title,
+        summary=lesson.summary,
+        materials=[MaterialOut.model_validate(m) for m in materials],
+        prev_lesson_id=prev_id,
+        next_lesson_id=next_id,
+    )
+
+
+def _validate_material_content(kind: MaterialKind, body: str | None, url: str | None) -> None:
+    if kind == MaterialKind.TEXT:
+        if body is None or not body.strip() or url is not None:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "invalid_material_content",
+                "Text material requires a non-empty body and a null url",
+            )
+    elif kind == MaterialKind.VIDEO:
+        if url is None or not url.strip() or body is not None:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "invalid_material_content",
+                "Video material requires a non-empty url and a null body",
+            )
+
+
+@router.post(
+    "/courses/{course_id}/chapters", response_model=ChapterOut, status_code=status.HTTP_201_CREATED
+)
+def create_chapter(
+    course_id: int,
+    body: ChapterCreate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> ChapterOut:
+    course = _get_owned_course(session, course_id, user)
+    taken = session.scalar(
+        select(exists().where(Chapter.course_id == course.id, Chapter.position == body.position))
+    )
+    if taken:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "position_taken", "Chapter position is already taken"
+        )
+
+    chapter = Chapter(course_id=course.id, position=body.position, title=body.title)
+    session.add(chapter)
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return _build_chapter_out(session, chapter)
+
+
+@router.patch("/chapters/{chapter_id}", response_model=ChapterOut)
+def update_chapter(
+    chapter_id: int,
+    body: ChapterUpdate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> ChapterOut:
+    chapter, course = _get_owned_chapter(session, chapter_id, user)
+    if body.position is not None and body.position != chapter.position:
+        taken = session.scalar(
+            select(
+                exists().where(
+                    Chapter.course_id == course.id,
+                    Chapter.position == body.position,
+                    Chapter.id != chapter.id,
+                )
+            )
+        )
+        if taken:
+            raise ApiError(
+                status.HTTP_409_CONFLICT, "position_taken", "Chapter position is already taken"
+            )
+        chapter.position = body.position
+    if body.title is not None:
+        chapter.title = body.title
+
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return _build_chapter_out(session, chapter)
+
+
+@router.delete("/chapters/{chapter_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_chapter(
+    chapter_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> Response:
+    chapter, course = _get_owned_chapter(session, chapter_id, user)
+    _ensure_no_enrolments(session, course.id)
+    session.delete(chapter)
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/chapters/{chapter_id}/lessons",
+    response_model=LessonDetailOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_lesson(
+    chapter_id: int,
+    body: LessonCreate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> LessonDetailOut:
+    chapter, course = _get_owned_chapter(session, chapter_id, user)
+    taken = session.scalar(
+        select(exists().where(Lesson.chapter_id == chapter.id, Lesson.position == body.position))
+    )
+    if taken:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "position_taken", "Lesson position is already taken"
+        )
+
+    lesson = Lesson(
+        chapter_id=chapter.id,
+        position=body.position,
+        title=body.title,
+        summary=body.summary,
+    )
+    session.add(lesson)
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return _build_lesson_detail(session, lesson, course.id)
+
+
+@router.patch("/lessons/{lesson_id}", response_model=LessonDetailOut)
+def update_lesson(
+    lesson_id: int,
+    body: LessonUpdate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> LessonDetailOut:
+    lesson, chapter, course = _get_owned_lesson(session, lesson_id, user)
+    if body.position is not None and body.position != lesson.position:
+        taken = session.scalar(
+            select(
+                exists().where(
+                    Lesson.chapter_id == chapter.id,
+                    Lesson.position == body.position,
+                    Lesson.id != lesson.id,
+                )
+            )
+        )
+        if taken:
+            raise ApiError(
+                status.HTTP_409_CONFLICT, "position_taken", "Lesson position is already taken"
+            )
+        lesson.position = body.position
+    if body.title is not None:
+        lesson.title = body.title
+    if body.summary is not None:
+        lesson.summary = body.summary
+
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return _build_lesson_detail(session, lesson, course.id)
+
+
+@router.delete("/lessons/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_lesson(
+    lesson_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> Response:
+    lesson, _chapter, course = _get_owned_lesson(session, lesson_id, user)
+    _ensure_no_enrolments(session, course.id)
+    session.delete(lesson)
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/lessons/{lesson_id}/materials",
+    response_model=MaterialOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_material(
+    lesson_id: int,
+    body: MaterialCreate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> MaterialOut:
+    lesson, _chapter, course = _get_owned_lesson(session, lesson_id, user)
+    _validate_material_content(body.kind, body.body, body.url)
+    taken = session.scalar(
+        select(exists().where(Material.lesson_id == lesson.id, Material.position == body.position))
+    )
+    if taken:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "position_taken", "Material position is already taken"
+        )
+
+    material = Material(
+        lesson_id=lesson.id,
+        position=body.position,
+        kind=body.kind,
+        title=body.title,
+        body=body.body,
+        url=body.url,
+    )
+    session.add(material)
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return MaterialOut.model_validate(material)
+
+
+@router.patch("/materials/{material_id}", response_model=MaterialOut)
+def update_material(
+    material_id: int,
+    body: MaterialUpdate,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> MaterialOut:
+    material, lesson, _chapter, course = _get_owned_material(session, material_id, user)
+    resulting_kind = body.kind if body.kind is not None else material.kind
+    resulting_body = body.body if "body" in body.model_fields_set else material.body
+    resulting_url = body.url if "url" in body.model_fields_set else material.url
+    _validate_material_content(resulting_kind, resulting_body, resulting_url)
+
+    if body.position is not None and body.position != material.position:
+        taken = session.scalar(
+            select(
+                exists().where(
+                    Material.lesson_id == lesson.id,
+                    Material.position == body.position,
+                    Material.id != material.id,
+                )
+            )
+        )
+        if taken:
+            raise ApiError(
+                status.HTTP_409_CONFLICT, "position_taken", "Material position is already taken"
+            )
+        material.position = body.position
+    if body.title is not None:
+        material.title = body.title
+    material.kind = resulting_kind
+    material.body = resulting_body
+    material.url = resulting_url
+
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return MaterialOut.model_validate(material)
+
+
+@router.delete("/materials/{material_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_material(
+    material_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> Response:
+    material, _lesson, _chapter, course = _get_owned_material(session, material_id, user)
+    _ensure_no_enrolments(session, course.id)
+    session.delete(material)
+    course.updated_at = datetime.now(UTC)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

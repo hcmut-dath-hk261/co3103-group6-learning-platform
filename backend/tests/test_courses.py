@@ -5,9 +5,10 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.main import app
+from app.models.admin import AuditLog
 from app.models.courses import (
     Chapter,
     Course,
@@ -869,3 +870,403 @@ def test_enrol_marks_latest_recommendation_enrolled_at(client, db_session):
     db_session.expire_all()
     assert db_session.get(Recommendation, newer.id).enrolled_at is not None
     assert db_session.get(Recommendation, older.id).enrolled_at is None
+
+
+# ---------- Authoring and administration (#38) ----------
+
+
+def test_list_my_courses_filters_and_forbids_learner(client, db_session):
+    t1 = _user(db_session, "teacher1", Role.INSTRUCTOR)
+    t2 = _user(db_session, "teacher2", Role.INSTRUCTOR)
+    learner = _user(db_session, "learner", Role.LEARNER)
+
+    c_draft = _course(
+        db_session,
+        t1,
+        "py-draft",
+        title="Python Draft",
+        level=CourseLevel.BEGINNER,
+        status=CourseStatus.DRAFT,
+        published_at=None,
+    )
+    c_live = _course(
+        db_session,
+        t1,
+        "py-live",
+        title="Python Advanced",
+        level=CourseLevel.ADVANCED,
+        status=CourseStatus.PUBLISHED,
+    )
+    _course(db_session, t2, "other-teacher-course")
+
+    # Học viên không được gọi /api/me/courses
+    forbidden = client.get("/api/me/courses", headers=_bearer(learner))
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "forbidden_role"
+
+    # Giảng viên chỉ thấy khoá của chính mình (cả draft lẫn published)
+    all_mine = client.get("/api/me/courses", headers=_bearer(t1))
+    assert all_mine.status_code == 200
+    assert {item["id"] for item in all_mine.json()["items"]} == {c_draft.id, c_live.id}
+
+    # Lọc theo status và level và q
+    drafts = client.get("/api/me/courses?status=draft", headers=_bearer(t1))
+    assert [item["id"] for item in drafts.json()["items"]] == [c_draft.id]
+
+    adv = client.get("/api/me/courses?level=advanced&q=Advanced", headers=_bearer(t1))
+    assert [item["id"] for item in adv.json()["items"]] == [c_live.id]
+
+
+def test_create_and_update_course_and_owner_permissions(client, db_session):
+    owner = _user(db_session, "owner", Role.INSTRUCTOR)
+    other = _user(db_session, "other", Role.INSTRUCTOR)
+    learner = _user(db_session, "learner", Role.LEARNER)
+    t_loops = _topic(db_session, "python.loops")
+    t_vars = _topic(db_session, "python.vars")
+    db_session.commit()
+
+    # 1. Tạo khoá học mới ở trạng thái draft
+    created = client.post(
+        "/api/courses",
+        json={
+            "slug": "new-python-course",
+            "title": "  New Python Course  ",
+            "summary": "Learn Python",
+            "level": "beginner",
+            "topics": [
+                {"topic_id": t_loops.id, "role": "teaches", "weight": 0.8},
+                {"topic_id": t_vars.id, "role": "requires", "weight": 1.0},
+            ],
+        },
+        headers=_bearer(owner),
+    )
+    assert created.status_code == 201
+    data = created.json()
+    course_id = data["id"]
+    assert data["title"] == "New Python Course"
+    assert data["status"] == "draft"
+    assert data["instructor_id"] == owner.id
+    assert len(data["topics"]) == 2
+    db_session.rollback()
+
+    # Học viên không thấy khoá đang ở trạng thái nháp
+    learner_view = client.get(f"/api/courses/{course_id}", headers=_bearer(learner))
+    assert learner_view.status_code == 404
+    catalogue = client.get("/api/courses")
+    assert course_id not in {c["id"] for c in catalogue.json()["items"]}
+
+    # 2. Trùng slug trả về 409 slug_taken
+    dup = client.post(
+        "/api/courses",
+        json={"slug": "new-python-course", "title": "Another", "level": "beginner"},
+        headers=_bearer(owner),
+    )
+    assert dup.status_code == 409
+    assert dup.json()["error"]["code"] == "slug_taken"
+
+    # 3. Topic không tồn tại trả về 422 unknown_topic
+    bad_topic = client.post(
+        "/api/courses",
+        json={
+            "slug": "another-slug",
+            "title": "Another",
+            "level": "beginner",
+            "topics": [{"topic_id": 999999, "role": "teaches", "weight": 1.0}],
+        },
+        headers=_bearer(owner),
+    )
+    assert bad_topic.status_code == 422
+    assert bad_topic.json()["error"]["code"] == "unknown_topic"
+
+    # 4. Giảng viên khác sửa khoá này thì nhận 403 not_course_owner
+    forbidden = client.patch(
+        f"/api/courses/{course_id}",
+        json={"title": "Hacked Title"},
+        headers=_bearer(other),
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "not_course_owner"
+
+    # 5. Chủ khoá sửa thành công và thay thế danh sách topics
+    updated = client.patch(
+        f"/api/courses/{course_id}",
+        json={
+            "title": "Updated Python Course",
+            "level": "intermediate",
+            "topics": [{"topic_id": t_loops.id, "role": "teaches", "weight": 1.0}],
+        },
+        headers=_bearer(owner),
+    )
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "Updated Python Course"
+    assert updated.json()["level"] == "intermediate"
+    assert len(updated.json()["topics"]) == 1
+    db_session.rollback()
+
+    db_session.expire_all()
+    assert db_session.get(Course, course_id).title == "Updated Python Course"
+
+
+def test_reassign_course_instructor_and_audit_log(client, db_session):
+    owner = _user(db_session, "owner", Role.INSTRUCTOR)
+    new_inst = _user(db_session, "new-inst", Role.INSTRUCTOR)
+    suspended_inst = _user(
+        db_session, "suspended-inst", Role.INSTRUCTOR, status=AccountStatus.SUSPENDED
+    )
+    learner = _user(db_session, "learner", Role.LEARNER)
+    admin = _user(db_session, "admin", Role.ADMIN)
+    course = _course(db_session, owner, "reassign-me")
+    db_session.commit()
+
+    # Giảng viên không được đổi instructor_id (403 forbidden_role)
+    inst_try = client.patch(
+        f"/api/courses/{course.id}",
+        json={"instructor_id": new_inst.id},
+        headers=_bearer(owner),
+    )
+    assert inst_try.status_code == 403
+    assert inst_try.json()["error"]["code"] == "forbidden_role"
+
+    # Admin đổi sang học viên hoặc giảng viên bị khoá -> 422 not_an_instructor
+    for bad_target in (learner.id, suspended_inst.id, 999999):
+        bad_resp = client.patch(
+            f"/api/courses/{course.id}",
+            json={"instructor_id": bad_target},
+            headers=_bearer(admin),
+        )
+        assert bad_resp.status_code == 422
+        assert bad_resp.json()["error"]["code"] == "not_an_instructor"
+
+    # Admin đổi sang giảng viên đang hoạt động -> 200 và ghi audit_logs
+    ok_resp = client.patch(
+        f"/api/courses/{course.id}",
+        json={"instructor_id": new_inst.id},
+        headers=_bearer(admin),
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.json()["instructor_id"] == new_inst.id
+    db_session.rollback()
+
+    log = db_session.scalar(
+        select(AuditLog).where(
+            AuditLog.target_type == "course",
+            AuditLog.target_id == course.id,
+            AuditLog.action == "course.reassign",
+        )
+    )
+    assert log is not None
+    assert log.actor_id == admin.id
+    assert log.details == {"from": owner.id, "to": new_inst.id}
+
+
+def test_publish_and_unpublish_course_rules(client, db_session):
+    owner = _user(db_session, "owner", Role.INSTRUCTOR)
+    admin = _user(db_session, "admin", Role.ADMIN)
+    course = _course(db_session, owner, "pub-flow", status=CourseStatus.DRAFT, published_at=None)
+    db_session.commit()
+
+    # 1. Khoá rỗng không xuất bản được -> 409 empty_course
+    empty_pub = client.post(f"/api/courses/{course.id}/publish", headers=_bearer(owner))
+    assert empty_pub.status_code == 409
+    assert empty_pub.json()["error"]["code"] == "empty_course"
+
+    # Khoá có chương và bài nhưng chưa có học liệu vẫn là 409 empty_course
+    ch = _chapter(db_session, course, 1, "Chapter 1")
+    lesson = _lesson(db_session, ch, 1, "Lesson 1")
+    db_session.commit()
+
+    still_empty = client.post(f"/api/courses/{course.id}/publish", headers=_bearer(owner))
+    assert still_empty.status_code == 409
+    assert still_empty.json()["error"]["code"] == "empty_course"
+
+    # Khoá đang draft gọi unpublish -> 409 not_published
+    unpub_draft = client.post(f"/api/courses/{course.id}/unpublish", headers=_bearer(owner))
+    assert unpub_draft.status_code == 409
+    assert unpub_draft.json()["error"]["code"] == "not_published"
+
+    # 2. Thêm học liệu rồi xuất bản -> 200 published
+    _material(db_session, lesson, 1, MaterialKind.TEXT, "Doc", "# Hello")
+    db_session.commit()
+
+    pub_ok = client.post(f"/api/courses/{course.id}/publish", headers=_bearer(owner))
+    assert pub_ok.status_code == 200
+    assert pub_ok.json()["status"] == "published"
+    first_published_at = pub_ok.json()["published_at"]
+    assert first_published_at is not None
+    db_session.rollback()
+
+    # Xuất bản lần hai -> 409 already_published
+    pub_again = client.post(f"/api/courses/{course.id}/publish", headers=_bearer(owner))
+    assert pub_again.status_code == 409
+    assert pub_again.json()["error"]["code"] == "already_published"
+
+    # 3. Admin unpublish -> 200 unpublished và ghi audit_logs course.unpublish
+    unpub_ok = client.post(f"/api/courses/{course.id}/unpublish", headers=_bearer(admin))
+    assert unpub_ok.status_code == 200
+    assert unpub_ok.json()["status"] == "unpublished"
+    assert unpub_ok.json()["published_at"] == first_published_at
+    db_session.rollback()
+
+    log = db_session.scalar(
+        select(AuditLog).where(
+            AuditLog.target_type == "course",
+            AuditLog.target_id == course.id,
+            AuditLog.action == "course.unpublish",
+        )
+    )
+    assert log is not None
+    assert log.actor_id == admin.id
+    assert log.details == {}
+
+
+def test_crud_chapters_lessons_materials_and_enrolment_deletion_guard(client, db_session):
+    owner = _user(db_session, "owner", Role.INSTRUCTOR)
+    other = _user(db_session, "other", Role.INSTRUCTOR)
+    student = _user(db_session, "student", Role.LEARNER)
+    course = _course(
+        db_session, owner, "authoring-crud", status=CourseStatus.DRAFT, published_at=None
+    )
+    db_session.commit()
+
+    # 1. Tạo chương
+    ch1_resp = client.post(
+        f"/api/courses/{course.id}/chapters",
+        json={"position": 1, "title": "  Chapter 1  "},
+        headers=_bearer(owner),
+    )
+    assert ch1_resp.status_code == 201
+    ch1_id = ch1_resp.json()["id"]
+    assert ch1_resp.json()["title"] == "Chapter 1"
+
+    # Trùng position chương -> 409 position_taken
+    dup_ch = client.post(
+        f"/api/courses/{course.id}/chapters",
+        json={"position": 1, "title": "Dup"},
+        headers=_bearer(owner),
+    )
+    assert dup_ch.status_code == 409
+    assert dup_ch.json()["error"]["code"] == "position_taken"
+
+    # Giảng viên khác không được thêm chương -> 403 not_course_owner
+    other_ch = client.post(
+        f"/api/courses/{course.id}/chapters",
+        json={"position": 2, "title": "Other"},
+        headers=_bearer(other),
+    )
+    assert other_ch.status_code == 403
+    assert other_ch.json()["error"]["code"] == "not_course_owner"
+
+    # Sửa chương
+    patch_ch = client.patch(
+        f"/api/chapters/{ch1_id}",
+        json={"position": 2, "title": "Chapter One Updated"},
+        headers=_bearer(owner),
+    )
+    assert patch_ch.status_code == 200
+    assert patch_ch.json()["position"] == 2
+    assert patch_ch.json()["title"] == "Chapter One Updated"
+
+    # 2. Tạo bài học
+    l1_resp = client.post(
+        f"/api/chapters/{ch1_id}/lessons",
+        json={"position": 1, "title": "Lesson 1", "summary": "Intro"},
+        headers=_bearer(owner),
+    )
+    assert l1_resp.status_code == 201
+    l1_id = l1_resp.json()["id"]
+
+    l2_resp = client.post(
+        f"/api/chapters/{ch1_id}/lessons",
+        json={"position": 2, "title": "Lesson 2", "summary": "Next"},
+        headers=_bearer(owner),
+    )
+    assert l2_resp.status_code == 201
+    l2_id = l2_resp.json()["id"]
+    assert l2_resp.json()["prev_lesson_id"] == l1_id
+
+    # Trùng position bài học -> 409 position_taken
+    dup_lesson = client.patch(
+        f"/api/lessons/{l2_id}",
+        json={"position": 1},
+        headers=_bearer(owner),
+    )
+    assert dup_lesson.status_code == 409
+    assert dup_lesson.json()["error"]["code"] == "position_taken"
+
+    # 3. Tạo học liệu chữ và video + kiểm tra 422 invalid_material_content
+    bad_text = client.post(
+        f"/api/lessons/{l1_id}/materials",
+        json={"position": 1, "kind": "text", "title": "Bad Text", "body": "   "},
+        headers=_bearer(owner),
+    )
+    assert bad_text.status_code == 422
+    assert bad_text.json()["error"]["code"] == "invalid_material_content"
+
+    bad_video = client.post(
+        f"/api/lessons/{l1_id}/materials",
+        json={
+            "position": 1,
+            "kind": "video",
+            "title": "Bad Video",
+            "body": "should not have body",
+            "url": "https://video.example/1",
+        },
+        headers=_bearer(owner),
+    )
+    assert bad_video.status_code == 422
+    assert bad_video.json()["error"]["code"] == "invalid_material_content"
+
+    m1_resp = client.post(
+        f"/api/lessons/{l1_id}/materials",
+        json={"position": 1, "kind": "text", "title": "Reading", "body": "# Hello World"},
+        headers=_bearer(owner),
+    )
+    assert m1_resp.status_code == 201
+    m1_id = m1_resp.json()["id"]
+
+    m2_resp = client.post(
+        f"/api/lessons/{l1_id}/materials",
+        json={
+            "position": 2,
+            "kind": "video",
+            "title": "Lecture Video",
+            "url": "https://video.example/lecture",
+        },
+        headers=_bearer(owner),
+    )
+    assert m2_resp.status_code == 201
+    m2_id = m2_resp.json()["id"]
+
+    # Sửa học liệu chuyển từ video sang text
+    m2_updated = client.patch(
+        f"/api/materials/{m2_id}",
+        json={"kind": "text", "body": "Converted to notes", "url": None},
+        headers=_bearer(owner),
+    )
+    assert m2_updated.status_code == 200
+    assert m2_updated.json()["kind"] == "text"
+    assert m2_updated.json()["url"] is None
+
+    # 4. Khi chưa có người học ghi danh: xoá học liệu, bài học hoạt động bình thường (204)
+    del_m2 = client.delete(f"/api/materials/{m2_id}", headers=_bearer(owner))
+    assert del_m2.status_code == 204
+    del_l2 = client.delete(f"/api/lessons/{l2_id}", headers=_bearer(owner))
+    assert del_l2.status_code == 204
+    db_session.rollback()
+
+    # 5. Xuất bản khoá học và cho học viên ghi danh -> cấm xoá chương, bài, học liệu
+    assert (
+        client.post(f"/api/courses/{course.id}/publish", headers=_bearer(owner)).status_code == 200
+    )
+    assert (
+        client.post(f"/api/courses/{course.id}/enrol", headers=_bearer(student)).status_code == 200
+    )
+
+    for url in (
+        f"/api/materials/{m1_id}",
+        f"/api/lessons/{l1_id}",
+        f"/api/chapters/{ch1_id}",
+    ):
+        resp = client.delete(url, headers=_bearer(owner))
+        assert resp.status_code == 409
+        assert resp.json()["error"]["code"] == "course_has_enrolments"
