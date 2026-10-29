@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.assessment import AssessmentKind, AttemptStatus, QuestionKind
+from app.pagination import PageParams
 
 # Khớp cột Numeric(6, 2) của points, score và max_score.
 Points = Annotated[Decimal, Field(gt=0, max_digits=6, decimal_places=2)]
@@ -125,6 +126,11 @@ class AttemptUpdate(BaseModel):
     answer_ids: list[int]
 
 
+class AttemptListParams(PageParams):
+    course_id: int | None = None
+    status: AttemptStatus | None = None
+
+
 class AttemptOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -140,6 +146,13 @@ class AttemptOut(BaseModel):
     feedback: str | None
     graded_by_id: int | None
     graded_at: datetime | None
+
+
+class MyAttemptOut(AttemptOut):
+    assessment_title: str
+    assessment_kind: AssessmentKind
+    course_id: int
+    course_title: str
 
 
 class AttemptAnswerOut(BaseModel):
