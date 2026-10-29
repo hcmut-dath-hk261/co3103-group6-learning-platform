@@ -4,7 +4,7 @@ import { Button } from './components'
 import { ApiError, errorMessage, useMockAuth } from './api'
 import { Link, useRouter } from './router'
 import {
-  completeLesson, enrolInCourse, fetchAssessment, fetchAssessments, fetchCatalog,
+  completeLesson, enrolInCourse, fetchAssessment, fetchAssessments, fetchCatalog, fetchCompletedQuizIds,
   fetchCourse, fetchEnrolment, fetchInProgressAttempt, fetchLesson, fetchMyEnrolments, fetchRecommendations, fetchTopics,
   saveAttemptAnswers, startAttempt, submitAttempt, updateLastLesson,
   type Assessment, type AssessmentSummary, type Attempt, type Course, type CourseDetail, type Enrolment, type LessonDetail,
@@ -261,6 +261,7 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
   const [lesson, setLesson] = useState<LessonDetail | null>(null)
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null)
   const [assessments, setAssessments] = useState<AssessmentSummary[]>([])
+  const [completedQuizIds, setCompletedQuizIds] = useState<number[]>([])
   const [assessmentError, setAssessmentError] = useState('')
   const [assessmentRefresh, setAssessmentRefresh] = useState(0)
   const [courseCompleted, setCourseCompleted] = useState(false)
@@ -294,7 +295,15 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
   useEffect(() => {
     let active = true
     setAssessmentError('')
-    fetchAssessments(courseId).then((items) => { if (active) setAssessments(items.filter((item) => item.is_published && item.kind === 'quiz')) })
+    setCompletedQuizIds([])
+    fetchAssessments(courseId).then((items) => {
+      if (!active) return
+      const quizzes = items.filter((item) => item.is_published && item.kind === 'quiz')
+      setAssessments(quizzes)
+      void fetchCompletedQuizIds(courseId, quizzes.map((quiz) => quiz.id))
+        .then((completedIds) => { if (active) setCompletedQuizIds(completedIds) })
+        .catch(() => undefined)
+    })
       .catch((cause: unknown) => { if (active) setAssessmentError(quizErrorMessage(cause, 'Could not load chapter quizzes.')) })
     return () => { active = false }
   }, [courseId, assessmentRefresh])
@@ -382,7 +391,12 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
           <h3>Quizzes</h3>
           {assessments.map((quiz) => {
             const chapterTitle = course?.chapters.find((chapter) => chapter.id === quiz.chapter_id)?.title
-            return <Link className={styles.outlineQuiz} key={quiz.id} to={`/courses/${courseId}/quiz/${quiz.id}`}><span aria-hidden="true">✦</span><span className={styles.outlineQuizText}><strong>{quiz.title}</strong><small>{quiz.chapter_id === null ? 'Course-wide' : chapterTitle ?? 'Chapter quiz'}</small></span></Link>
+            const quizDetails = [
+              quiz.due_at ? `Due ${new Date(quiz.due_at).toLocaleDateString()}` : 'No due date',
+              quiz.max_attempts === null ? 'Unlimited attempts' : `${quiz.max_attempts} attempt${quiz.max_attempts === 1 ? '' : 's'} allowed`,
+            ].join(' · ')
+            const completed = completedQuizIds.includes(quiz.id)
+            return <Link className={styles.outlineQuiz} key={quiz.id} to={`/courses/${courseId}/quiz/${quiz.id}`}><span aria-hidden="true">✦</span><span className={styles.outlineQuizText}><strong>{quiz.title}</strong><small>{quiz.chapter_id === null ? 'Course-wide' : chapterTitle ?? 'Chapter quiz'}</small><small className={styles.outlineQuizDetails}>{quizDetails}</small>{completed && <small className={styles.quizDone} aria-label="Quiz completed">✓ Completed</small>}</span></Link>
           })}
           {assessments.length === 0 && !assessmentError && <p className={styles.noQuizText}>No published quizzes in this course yet.</p>}
         </section>
@@ -411,11 +425,9 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
   const { navigate } = useRouter()
   const [assessment, setAssessment] = useState<Assessment | null>(null)
   const [course, setCourse] = useState<CourseDetail | null>(null)
-  const [enrolment, setEnrolment] = useState<Enrolment | null>(null)
   const [selected, setSelected] = useState<Record<number, number[]>>({})
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0)
   const [markedForReview, setMarkedForReview] = useState<number[]>([])
-  const [attemptId, setAttemptId] = useState<number | null>(null)
   const [attemptLoading, setAttemptLoading] = useState(true)
   const [answerSaveState, setAnswerSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [result, setResult] = useState<Attempt | null>(null)
@@ -427,7 +439,7 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
   const saveRevisionRef = useRef(0)
   useEffect(() => {
     let active = true
-    setAssessment(null); setSelected({}); setActiveQuestionIndex(0); setMarkedForReview([]); setResult(null); setError(''); setAttemptId(null); setAttemptLoading(true); setAnswerSaveState('idle')
+    setAssessment(null); setSelected({}); setActiveQuestionIndex(0); setMarkedForReview([]); setResult(null); setError(''); setAttemptLoading(true); setAnswerSaveState('idle')
     attemptIdRef.current = null; attemptStartRef.current = null; saveQueueRef.current = Promise.resolve(); saveRevisionRef.current = 0
     fetchAssessment(assessmentId, courseId).then((item) => {
       if (!active) return
@@ -435,7 +447,7 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
       fetchInProgressAttempt(item.id).then((attempt) => {
         if (!active) return
         if (attempt) {
-          attemptIdRef.current = attempt.id; setAttemptId(attempt.id)
+          attemptIdRef.current = attempt.id
           setSelected(Object.fromEntries(attempt.answers.filter((answer) => answer.selected_option_ids.length).map((answer) => [answer.question_id, answer.selected_option_ids])))
           setAnswerSaveState(attempt.answers.some((answer) => answer.selected_option_ids.length) ? 'saved' : 'idle')
         }
@@ -443,7 +455,6 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
         .finally(() => { if (active) setAttemptLoading(false) })
     }).catch((cause: unknown) => { if (active) { setError(quizErrorMessage(cause, 'Could not load this quiz.')); setAttemptLoading(false) } })
     fetchCourse(courseId).then((item) => { if (active) setCourse(item) }).catch(() => undefined)
-    fetchEnrolment(courseId).then((item) => { if (active) setEnrolment(item) }).catch(() => undefined)
     return () => { active = false }
   }, [assessmentId, courseId])
   const total = assessment?.questions.reduce((sum, question) => sum + question.points, 0) ?? 0
@@ -451,19 +462,16 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
   const question = questions[activeQuestionIndex]
   const answeredCount = questions.filter((item) => (selected[item.id]?.length ?? 0) > 0).length
   const allAnswered = questions.length > 0 && answeredCount === questions.length
-  const activeAnswer = question ? result?.answers.find((item) => item.question_id === question.id) : undefined
   const topicLabel = question && course?.topics.find((topic) => question.topic_ids.includes(topic.topic_id))?.name
-  const reviewChapter = course?.chapters.find((chapter) => chapter.id === assessment?.chapter_id)
-  const reviewLesson = reviewChapter?.lessons[0]
-  const chapterIndex = course?.chapters.findIndex((chapter) => chapter.id === assessment?.chapter_id) ?? -1
-  const continueLesson = chapterIndex >= 0 ? course?.chapters.slice(chapterIndex + 1).flatMap((chapter) => chapter.lessons).find((item) => !enrolment?.completed_lesson_ids.includes(item.id)) : undefined
+  const returnChapterLesson = course?.chapters.find((chapter) => chapter.id === assessment?.chapter_id)?.lessons[0]
+  const returnLesson = returnChapterLesson ?? course?.chapters.flatMap((chapter) => chapter.lessons)[0]
 
   async function ensureAttempt(): Promise<number> {
     if (attemptIdRef.current !== null) return attemptIdRef.current
     if (!assessment) throw new Error('Quiz is not ready.')
     if (attemptStartRef.current) return attemptStartRef.current
     const pending = startAttempt(assessment).then((attempt) => {
-      attemptIdRef.current = attempt.id; setAttemptId(attempt.id)
+      attemptIdRef.current = attempt.id
       return attempt.id
     }).catch((cause: unknown) => {
       attemptStartRef.current = null
@@ -516,22 +524,42 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
     catch (cause) { setError(quizErrorMessage(cause, 'Could not save your answers before exiting.')) }
     finally { setBusy(false) }
   }
+  if (result) {
+    const answersByQuestion = new Map(result.answers.map((answer) => [answer.question_id, answer]))
+    return <LearnerLayout>
+      <section className={styles.quizResult} aria-labelledby="quiz-result-title">
+        <div className={styles.scoreCircle}><strong>{result.score ?? 0}</strong><span>of {result.max_score ?? total}</span></div>
+        <div><p className={styles.eyebrow}>QUIZ RESULT</p><h2 id="quiz-result-title">{(result.score ?? 0) >= total * 0.7 ? 'Great work!' : 'Keep practicing'}</h2><p>{assessment?.title}</p></div>
+      </section>
+      <section className={styles.quizReview} aria-labelledby="quiz-review-title">
+        <h2 id="quiz-review-title">Review your answers</h2>
+        {assessment?.questions.map((reviewQuestion, index) => {
+          const answer = answersByQuestion.get(reviewQuestion.id)
+          const correct = answer?.is_correct === true
+          const chosenOptions = reviewQuestion.options.filter((option) => answer?.selected_option_ids.includes(option.id))
+          return <article className={styles.quizReviewCard} key={reviewQuestion.id}>
+            <div className={styles.quizReviewHeading}>
+              <strong>Question {index + 1}</strong>
+              <span className={correct ? styles.quizAnswerCorrect : styles.quizAnswerIncorrect}>{correct ? 'Correct' : 'Incorrect'}</span>
+              <small>{answer?.points_awarded ?? 0} / {reviewQuestion.points} points</small>
+            </div>
+            <div className={styles.quizReviewPrompt}>{renderTextMaterial(reviewQuestion.prompt)}</div>
+            <p className={styles.quizReviewSelection}><strong>Your answer:</strong> {chosenOptions.length ? chosenOptions.map((option) => option.text).join(', ') : 'No answer selected'}</p>
+            {answer?.explanation && <p className={styles.quizExplanation}><strong>Explanation:</strong> {answer.explanation}</p>}
+          </article>
+        })}
+      </section>
+      <div className={`${styles.quizActions} ${styles.quizResultActions}`}><Button variant="secondary" onClick={() => navigate(returnLesson ? `/courses/${courseId}/lessons/${returnLesson.id}` : `/courses/${courseId}`)}>Back to course</Button></div>
+    </LearnerLayout>
+  }
+
   return <LearnerLayout>
     <div className={styles.breadcrumbs}><Link to="/my-learning">My learning</Link><span>/</span><Link to={`/courses/${courseId}`}>{course?.title ?? 'Course'}</Link><span>/</span><span>Quizzes</span><span>/</span><span>{assessment?.title ?? 'Quiz'}</span></div>
     {!assessment ? error ? <><ErrorNotice message={error} /><div className={styles.quizActions}><Button variant="secondary" onClick={() => navigate(`/courses/${courseId}`)}>Return to course</Button></div></> : <div className={styles.loadingPanel}>Preparing your quiz…</div> : <>
       <section className={styles.quizHeader}>
-        <p className={styles.eyebrow}>{course?.title.toUpperCase() ?? 'COURSE'} / {assessment.chapter_id ? 'CHAPTER KNOWLEDGE CHECK' : 'FINAL KNOWLEDGE CHECK'}</p>
         <h1>{assessment.title}</h1>
-        <p>{assessment.instructions || `${questions.length} questions. Your results will guide what to practice next.`}</p>
-        <div className={styles.quizMeta}>
-          <span>{enrolment ? `${enrolment.completed_lesson_ids.length} of ${enrolment.total_lessons} lessons completed` : 'Course knowledge check'}</span>
-          <span>{questions.length} questions</span>
-          <span>{assessment.due_at ? `Due ${new Date(assessment.due_at).toLocaleDateString()}` : 'No due date'}</span>
-          <span>{assessment.max_attempts === null ? 'Unlimited attempts' : `${assessment.max_attempts} attempt${assessment.max_attempts === 1 ? '' : 's'} allowed`}</span>
-          <span>{attemptId ? 'Attempt in progress' : 'Ready to start'}</span>
-        </div>
+        <p>{assessment.instructions || 'Answer each question and submit your quiz when you are ready.'}</p>
       </section>
-      {result && <section className={styles.quizResult}><div className={styles.scoreCircle}><strong>{result.score ?? 0}</strong><span>of {result.max_score ?? total}</span></div><div><p className={styles.eyebrow}>QUIZ COMPLETE</p><h2>{(result.score ?? 0) >= total * 0.7 ? 'Great work!' : 'Keep practicing'}</h2><p>Review this chapter to revisit topics that need more practice.</p></div></section>}
       <form className={styles.quizWorkspace} onSubmit={submit}>
         <section className={styles.quizQuestionPanel} aria-label="Quiz question">
           {question ? <fieldset className={styles.quizQuestionCard} key={question.id}>
@@ -539,19 +567,16 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
             <div className={styles.quizPrompt}>{renderTextMaterial(question.prompt)}</div>
             <div className={styles.answerOptions}>{question.options.map((option, optionIndex) => {
               const checked = (selected[question.id] ?? []).includes(option.id)
-              const correct = Boolean(activeAnswer?.is_correct && checked)
-              const incorrect = Boolean(result && checked && !activeAnswer?.is_correct)
-              return <label key={option.id} className={`${styles.answerOption} ${styles.quizAnswerOption} ${checked ? styles.selectedAnswerOption : ''} ${correct ? styles.correctOption : ''} ${incorrect ? styles.incorrectOption : ''}`}>
-                <input type={question.kind === 'multiple_choice' ? 'checkbox' : 'radio'} name={`question-${question.id}`} checked={checked} disabled={Boolean(result) || attemptLoading} onChange={() => toggleAnswer(question.id, option.id, question.kind === 'multiple_choice')} />
+              return <label key={option.id} className={`${styles.answerOption} ${styles.quizAnswerOption} ${checked ? styles.selectedAnswerOption : ''}`}>
+                <input type={question.kind === 'multiple_choice' ? 'checkbox' : 'radio'} name={`question-${question.id}`} checked={checked} disabled={attemptLoading} onChange={() => toggleAnswer(question.id, option.id, question.kind === 'multiple_choice')} />
                 <span className={styles.answerLetter}>{String.fromCharCode(65 + optionIndex)}.</span><span>{renderInlineMarkdown(option.text)}</span>
               </label>
             })}</div>
-            {activeAnswer && <div className={`${styles.answerFeedback} ${activeAnswer.is_correct ? styles.feedbackCorrect : styles.feedbackIncorrect}`}><strong>{activeAnswer.is_correct ? 'Correct' : 'Not quite'} · {activeAnswer.points_awarded ?? 0}/{question.points} points</strong>{activeAnswer.explanation && <p>{activeAnswer.explanation}</p>}</div>}
-            <p className={`${styles.answerSaveStatus} ${answerSaveState === 'error' ? styles.answerSaveError : ''}`} role="status">{attemptLoading ? 'Preparing your attempt…' : result ? 'Your submitted answer is shown above.' : answerSaveState === 'saving' ? 'Saving answer…' : answerSaveState === 'saved' ? 'Answer saved. You can change it before submitting.' : 'Choose an answer to save it as you go.'}</p>
+            <p className={`${styles.answerSaveStatus} ${answerSaveState === 'error' ? styles.answerSaveError : ''}`} role="status">{attemptLoading ? 'Preparing your attempt…' : answerSaveState === 'saving' ? 'Saving answer…' : answerSaveState === 'saved' ? 'Answer saved. You can change it before submitting.' : 'Choose an answer to save it as you go.'}</p>
             {error && <ErrorNotice message={error} />}
             <div className={styles.quizQuestionControls}>
               <Button type="button" variant="secondary" disabled={activeQuestionIndex === 0 || busy} onClick={() => setActiveQuestionIndex((index) => index - 1)}>← Previous question</Button>
-              <Button type="button" variant="secondary" disabled={busy || Boolean(result)} onClick={() => toggleReview(question.id)}>{markedForReview.includes(question.id) ? '★ Marked for review' : '☆ Mark for review'}</Button>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => toggleReview(question.id)}>{markedForReview.includes(question.id) ? '★ Marked for review' : '☆ Mark for review'}</Button>
               <Button type="button" disabled={activeQuestionIndex >= questions.length - 1 || busy} onClick={() => setActiveQuestionIndex((index) => index + 1)}>Next question →</Button>
             </div>
           </fieldset> : <div className={styles.loadingPanel}>This quiz has no questions yet.</div>}
@@ -566,15 +591,11 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
               return <button key={item.id} type="button" className={`${styles.questionNumber} ${answered ? styles.answeredQuestion : ''} ${marked ? styles.reviewQuestion : ''} ${index === activeQuestionIndex ? styles.currentQuestion : ''}`} aria-current={index === activeQuestionIndex ? 'step' : undefined} aria-label={`Question ${index + 1}${answered ? ', answered' : ', unanswered'}${marked ? ', marked for review' : ''}`} onClick={() => setActiveQuestionIndex(index)}>{index + 1}{marked && <span aria-hidden="true">★</span>}</button>
             })}</nav>
             <p className={styles.questionLegend}>Filled = answered · ★ = marked for review<br />Bold border = current question</p>
-            {!result ? <><Button type="submit" disabled={busy || attemptLoading || !allAnswered}>{busy ? 'Submitting…' : 'Submit quiz'}</Button><p className={styles.submitHint}>{allAnswered ? 'Your answers are ready to submit.' : `Answer all ${questions.length} questions to submit and see your results.`}</p></> : <p className={styles.submitHint}>Quiz submitted. You can review your answers above.</p>}
+            <Button type="submit" disabled={busy || attemptLoading || !allAnswered}>{busy ? 'Submitting…' : 'Submit quiz'}</Button><p className={styles.submitHint}>{allAnswered ? 'Your answers are ready to submit.' : `Answer all ${questions.length} questions to submit and see your results.`}</p>
           </section>
           {!result && <section className={styles.beforeSubmitPanel}><h2>Before you submit</h2><ul><li>Choose an answer for each question.</li><li>Use the number tiles to revisit any question.</li><li>This quiz is untimed.</li><li>You can review this chapter after submitting.</li></ul><button type="button" disabled={busy || answerSaveState === 'saving'} onClick={() => void saveAndExit()}>Save &amp; exit to course</button></section>}
         </aside>
       </form>
-      {result && <>
-        {enrolment?.status === 'completed' && course && <section className={styles.quizCompletion}><span className={styles.completionCheck} aria-hidden="true">✓</span><div><p className={styles.eyebrow}>COURSE COMPLETED</p><h2>You finished {course.title}</h2><p>Your course and progress are saved. You can revisit any lesson below.</p></div><CourseCard course={course} action="Review course" /></section>}
-        <div className={styles.quizActions}>{reviewLesson ? <Button variant="secondary" onClick={() => navigate(`/courses/${courseId}/lessons/${reviewLesson.id}`)}>Review {reviewChapter?.title} →</Button> : <Button variant="secondary" onClick={() => navigate(`/courses/${courseId}`)}>Review course →</Button>}{continueLesson ? <Button onClick={() => navigate(`/courses/${courseId}/lessons/${continueLesson.id}`)}>Continue learning →</Button> : <Button onClick={() => navigate(`/courses/${courseId}`)}>{enrolment?.status === 'completed' ? 'Course overview' : 'Return to course'}</Button>}</div>
-      </>}
     </>}
   </LearnerLayout>
 }

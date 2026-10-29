@@ -68,10 +68,10 @@ const correctAnswers: Record<number, { ids: number[]; explanation: string }> = {
   9202: { ids: [9221], explanation: 'A function without an explicit return evaluates to undefined.' },
 }
 const localKey = 'co3103.learner.local'
-type LocalState = { enrolments: Enrolment[]; assessments: Record<number, number[]> }
+type LocalState = { enrolments: Enrolment[]; assessments: Record<number, number[]>; completed_assessment_ids: number[] }
 function readLocal(): LocalState {
-  try { return { enrolments: [], assessments: {}, ...(JSON.parse(localStorage.getItem(localKey) ?? '{}') as Partial<LocalState>) } }
-  catch { return { enrolments: [], assessments: {} } }
+  try { return { enrolments: [], assessments: {}, completed_assessment_ids: [], ...(JSON.parse(localStorage.getItem(localKey) ?? '{}') as Partial<LocalState>) } }
+  catch { return { enrolments: [], assessments: {}, completed_assessment_ids: [] } }
 }
 function saveLocal(state: LocalState) { localStorage.setItem(localKey, JSON.stringify(state)) }
 function allLessons(course: CourseDetail) { return course.chapters.flatMap((chapter) => chapter.lessons) }
@@ -187,6 +187,31 @@ export async function fetchInProgressAttempt(assessmentId: number): Promise<Atte
   const inProgress = page.items.find((item) => item.status === 'in_progress')
   return inProgress ? request<Attempt>(`/api/attempts/${inProgress.id}`) : null
 }
+export async function fetchCompletedQuizIds(courseId: number, quizIds: number[]): Promise<number[]> {
+  if (useMockAuth) {
+    const completed = new Set(readLocal().completed_assessment_ids)
+    return quizIds.filter((id) => completed.has(id))
+  }
+
+  const completed = new Set<number>()
+  let page = 1
+  let total = Number.POSITIVE_INFINITY
+  let rowsRead = 0
+  while (rowsRead < total) {
+    const result = await request<Page<{
+      assessment_id: number
+      assessment_kind: Assessment['kind']
+    }>>(`/api/me/attempts?course_id=${courseId}&status=graded&page=${page}&page_size=100`)
+    total = result.total
+    rowsRead += result.items.length
+    for (const attempt of result.items) {
+      if (attempt.assessment_kind === 'quiz') completed.add(attempt.assessment_id)
+    }
+    if (result.items.length === 0) break
+    page += 1
+  }
+  return quizIds.filter((id) => completed.has(id))
+}
 export async function saveAttemptAnswers(attemptId: number, selected: Record<number, number[]>) {
   if (useMockAuth) return
   await request<Attempt>(`/api/attempts/${attemptId}`, { method: 'PATCH', body: JSON.stringify({ answer_ids: Object.values(selected).flat() }) })
@@ -204,6 +229,9 @@ export async function submitAttempt(attemptId: number, assessment: Assessment, s
   })
   const score = answers.reduce((sum, answer) => sum + (answer.points_awarded ?? 0), 0)
   const maxScore = assessment.questions.reduce((sum, question) => sum + question.points, 0)
+  const local = readLocal()
+  local.completed_assessment_ids = [...new Set([...local.completed_assessment_ids, assessment.id])]
+  saveLocal(local)
   return { id: attemptId, assessment_id: assessment.id, user_id: userId(), status: 'graded', started_at: now, submitted_at: new Date().toISOString(), score, max_score: maxScore, file_key: null, feedback: null, graded_by_id: null, graded_at: null, answers }
 }
 export async function fetchRecommendations(): Promise<RecommendationBatch> {
