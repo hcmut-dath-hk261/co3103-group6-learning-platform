@@ -4,7 +4,7 @@ import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
 import { InstructorCoursesPage } from './pages/instructor/InstructorCoursesPage'
 import { InstructorWorkspace } from './pages/instructor' 
-
+import { LearnerScreens } from './LearnerScreens'
 
 function HomePage() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -234,29 +234,29 @@ function AppRoutes() {
   const { user } = useAuth()
 
   if (pathname === '/' || pathname === '') return <HomePage />
-  if (pathname === '/login') return user ? <ProtectedRoute><DashboardPage /></ProtectedRoute> : <LoginPage />
-  if (pathname === '/register') return user ? <ProtectedRoute><DashboardPage /></ProtectedRoute> : <RegisterPage />
-  if (pathname === '/dashboard') return <ProtectedRoute><DashboardPage /></ProtectedRoute>
+if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <LoginPage />
+  if (pathname === '/register') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <RegisterPage />
+  if (pathname === '/dashboard' || pathname === '/catalog' || pathname === '/my-learning' || pathname.startsWith('/courses/')) {
+    return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
+  }
 
   if (pathname.startsWith('/instructor')) {
-  if (!user) return <LoginPage />
-  if (user.role !== 'instructor' && user.role !== 'admin') {
+    if (!user) return <LoginPage />
+    if (user.role !== 'instructor' && user.role !== 'admin') {
+      return (
+        <main className="centered-message">
+          <h1>403 - Quyền truy cập bị từ chối</h1>
+          <p>Khu vực này chỉ dành cho Giảng viên hoặc Quản trị viên.</p>
+          <Link to="/dashboard">Quay về Dashboard</Link>
+        </main>
+      )
+    }
     return (
-      <main className="centered-message">
-        <h1>403 - Quyền truy cập bị từ chối</h1>
-        <p>Khu vực này chỉ dành cho Giảng viên hoặc Quản trị viên.</p>
-        <Link to="/dashboard">Quay về Dashboard</Link>
-      </main>
+      <ProtectedRoute>
+        <InstructorWorkspace />
+      </ProtectedRoute>
     )
   }
-  return (
-    <ProtectedRoute>
-      <InstructorWorkspace />
-    </ProtectedRoute>
-  )
-}
-
-  if (pathname.startsWith('/instructor/courses')) return <ProtectedRoute><InstructorCoursesPage /></ProtectedRoute>
   
   return <main className="centered-message"><h1>Page not found</h1><Link to="/">Return home</Link></main>
 }
