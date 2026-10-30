@@ -1,10 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError, fetchGoals, fetchHealth, type Goal, type Health } from './api'
+import { errorMessage, fetchGoals, fetchHealth, type Goal, type Health } from './api'
 import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
-import { InstructorCoursesPage } from './pages/instructor/InstructorCoursesPage'
-import { InstructorWorkspace } from './pages/instructor' 
-import { LearnerScreens } from './LearnerScreens'
+import { InstructorWorkspace } from './pages/instructor'
+import LearnerScreens from './LearnerScreens'
 
 function HomePage() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -14,7 +13,7 @@ function HomePage() {
   }, [])
 
   return (
-    <AuthLayout title="Learn programming at your own pace" description="Sign in to continue learning, or create an account and choose a goal to get started."
+    <AuthLayout title="Learn programming at your own pace" description="Sign in to continue learning, or create an account and choose a learning goal to get started."
       footer="CO3103 · Group 6">
         <div className="button-row">
           <Link className="button button-primary" to="/register">Create account</Link>
@@ -57,7 +56,7 @@ function LoginPage() {
       await signIn({ email, password })
       navigate('/dashboard')
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Unable to sign in. Please try again.')
+      setError(errorMessage(cause, 'Unable to sign in. Please try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -97,7 +96,7 @@ function RegisterPage() {
     try {
       setGoals(await fetchGoals())
     } catch (cause) {
-      setGoalsError(cause instanceof ApiError ? cause.message : 'Could not load learning goals. Please try again.')
+      setGoalsError(errorMessage(cause, 'Could not load learning goals. Please try again.'))
     } finally {
       setGoalsLoading(false)
     }
@@ -110,11 +109,14 @@ function RegisterPage() {
     setError('')
     setSubmitting(true)
     try {
-      if (goalId === null) return
+      if (goalId === null) {
+        setError('Choose a learning goal to continue.')
+        return
+      }
       await signUp({ full_name: name, email, password, goal_id: goalId })
       navigate('/dashboard')
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Unable to create your account. Please try again.')
+      setError(errorMessage(cause, 'Unable to create your account. Please try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -131,7 +133,7 @@ function RegisterPage() {
           <p className="register-eyebrow">Get started · Create your account</p>
           <h1>Your programming journey starts here.</h1>
           <p>Tell us what you want to build. We’ll help you choose courses and practice the topics that need attention.</p>
-          <p>No programming experience required. Learn at your own pace, and change your goals anytime.</p>
+          <p>No programming experience required. Learn at your own pace.</p>
         </section>
         <section className="register-content" aria-labelledby="register-title">
           <h2 id="register-title">Create your account</h2>
@@ -147,7 +149,7 @@ function RegisterPage() {
               <legend>What do you want to achieve?</legend>
               <p className="field-hint">Choose one programming goal.</p>
               <div className="goal-picker">
-                <button className="goal-picker-trigger" type="button" aria-expanded={goalListOpen} aria-controls="goal-options" disabled={goalsLoading || goals.length === 0} onClick={() => setGoalListOpen((open) => !open)}>
+                <button className="goal-picker-trigger" type="button" aria-expanded={goalListOpen} aria-controls="goal-options" disabled={goalsLoading} onClick={() => setGoalListOpen((open) => !open)}>
                   <span>{goalsLoading ? 'Loading goals…' : goals.find((goal) => goal.id === goalId)?.title ?? 'Select one learning goal'}</span>
                   <span aria-hidden="true" className={`goal-picker-chevron${goalListOpen ? ' is-open' : ''}`}>⌄</span>
                 </button>
@@ -160,60 +162,19 @@ function RegisterPage() {
                   ))}
                 </div>}
                 {goalsError && <p className="form-error" role="alert">{goalsError} <button type="button" className="inline-retry" onClick={() => void loadGoals()}>Retry</button></p>}
-                {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet.</p>}
+                {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet. Please try again later.</p>}
               </div>
             </fieldset>
 
             <label className="terms-option"><input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I agree to the Terms of Service and Privacy Policy.</span></label>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary register-submit" type="submit" disabled={submitting || goalId === null}>{submitting ? 'Creating account…' : 'Create account & see my dashboard →'}</button>
-            <p className="register-disclaimer">Your learning goal personalizes recommendations. You can edit it in your profile.</p>
+            <button className="button button-primary register-submit" type="submit" disabled={submitting || goalsLoading || goals.length === 0 || goalId === null}>{submitting ? 'Creating account…' : 'Create account & see my dashboard →'}</button>
+            <p className="register-disclaimer">Your learning goal personalizes recommendations.</p>
           </form>
         </section>
       </div>
       <footer className="register-footer"><span>CO3103 · Group 6 · Learn programming, one step at a time.</span><span>Help center · Privacy · Terms</span></footer>
     </main>
-  )
-}
-
-function LearnerLayout({ children }: { children: ReactNode }) {
-  const { user, signOut } = useAuth()
-  const { navigate } = useRouter()
-
-  function handleSignOut() {
-    signOut()
-    navigate('/')
-  }
-
-  return (
-    <div className="learner-shell">
-      <header className="learner-header">
-        <Link className="brand" to="/dashboard">CO3103 · Group 6</Link>
-        <nav aria-label="Learner navigation">
-          <Link to="/dashboard">Dashboard</Link>
-          <button className="text-button" type="button" onClick={handleSignOut}>Sign out</button>
-        </nav>
-      </header>
-      <main className="learner-content">{children}</main>
-      <footer className="learner-footer">Signed in as {user?.email}</footer>
-    </div>
-  )
-}
-
-function DashboardPage() {
-  const { user } = useAuth()
-  const [goals, setGoals] = useState<Goal[]>([])
-  useEffect(() => { fetchGoals().then(setGoals).catch(() => undefined) }, [])
-  const selectedGoal = goals.find((goal) => goal.id === user?.goal_id)?.title
-  return (
-    <LearnerLayout>
-      <section className="dashboard-card">
-        <p className="eyebrow">Learner dashboard</p>
-        <h1>Welcome, {user?.full_name}</h1>
-        <p>Your learning goal</p>
-        <strong>{selectedGoal ?? (user?.goal_id != null ? `Goal #${user.goal_id}` : 'No goal selected')}</strong>
-      </section>
-    </LearnerLayout>
   )
 }
 
@@ -257,7 +218,6 @@ if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></Pro
       </ProtectedRoute>
     )
   }
-  
   return <main className="centered-message"><h1>Page not found</h1><Link to="/">Return home</Link></main>
 }
 
