@@ -396,7 +396,7 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
               quiz.max_attempts === null ? 'Unlimited attempts' : `${quiz.max_attempts} attempt${quiz.max_attempts === 1 ? '' : 's'} allowed`,
             ].join(' · ')
             const completed = completedQuizIds.includes(quiz.id)
-            return <Link className={styles.outlineQuiz} key={quiz.id} to={`/courses/${courseId}/quiz/${quiz.id}`}><span aria-hidden="true">✦</span><span className={styles.outlineQuizText}><strong>{quiz.title}</strong><small>{quiz.chapter_id === null ? 'Course-wide' : chapterTitle ?? 'Chapter quiz'}</small><small className={styles.outlineQuizDetails}>{quizDetails}</small>{completed && <small className={styles.quizDone} aria-label="Quiz completed">✓ Completed</small>}</span></Link>
+            return <Link className={styles.outlineQuiz} key={quiz.id} to={`/courses/${courseId}/quiz/${quiz.id}`}><span aria-hidden="true">✦</span><span className={styles.outlineQuizText}><strong>{quiz.title}</strong><small>{quiz.chapter_id === null ? 'Course-wide' : chapterTitle ?? 'Chapter quiz'}</small><small className={styles.outlineQuizDetails}>{quizDetails}</small>{completed && <small className={styles.quizDone}>✓ Completed</small>}</span></Link>
           })}
           {assessments.length === 0 && !assessmentError && <p className={styles.noQuizText}>No published quizzes in this course yet.</p>}
         </section>
@@ -425,6 +425,7 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
   const { navigate } = useRouter()
   const [assessment, setAssessment] = useState<Assessment | null>(null)
   const [course, setCourse] = useState<CourseDetail | null>(null)
+  const [enrolment, setEnrolment] = useState<Enrolment | null>(null)
   const [selected, setSelected] = useState<Record<number, number[]>>({})
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0)
   const [markedForReview, setMarkedForReview] = useState<number[]>([])
@@ -455,6 +456,7 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
         .finally(() => { if (active) setAttemptLoading(false) })
     }).catch((cause: unknown) => { if (active) { setError(quizErrorMessage(cause, 'Could not load this quiz.')); setAttemptLoading(false) } })
     fetchCourse(courseId).then((item) => { if (active) setCourse(item) }).catch(() => undefined)
+    fetchEnrolment(courseId).then((item) => { if (active) setEnrolment(item) }).catch(() => undefined)
     return () => { active = false }
   }, [assessmentId, courseId])
   const total = assessment?.questions.reduce((sum, question) => sum + question.points, 0) ?? 0
@@ -463,8 +465,9 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
   const answeredCount = questions.filter((item) => (selected[item.id]?.length ?? 0) > 0).length
   const allAnswered = questions.length > 0 && answeredCount === questions.length
   const topicLabel = question && course?.topics.find((topic) => question.topic_ids.includes(topic.topic_id))?.name
-  const returnChapterLesson = course?.chapters.find((chapter) => chapter.id === assessment?.chapter_id)?.lessons[0]
-  const returnLesson = returnChapterLesson ?? course?.chapters.flatMap((chapter) => chapter.lessons)[0]
+  const returnPath = enrolment?.last_lesson_id
+    ? `/courses/${courseId}/lessons/${enrolment.last_lesson_id}`
+    : `/courses/${courseId}`
 
   async function ensureAttempt(): Promise<number> {
     if (attemptIdRef.current !== null) return attemptIdRef.current
@@ -549,7 +552,7 @@ function QuizScreen({ courseId, assessmentId }: { courseId: number; assessmentId
           </article>
         })}
       </section>
-      <div className={`${styles.quizActions} ${styles.quizResultActions}`}><Button variant="secondary" onClick={() => navigate(returnLesson ? `/courses/${courseId}/lessons/${returnLesson.id}` : `/courses/${courseId}`)}>Back to course</Button></div>
+      <div className={`${styles.quizActions} ${styles.quizResultActions}`}><Button variant="secondary" onClick={() => navigate(returnPath)}>Back to course</Button></div>
     </LearnerLayout>
   }
 
