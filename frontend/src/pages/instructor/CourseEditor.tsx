@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { FormInput, Modal } from '../../components';
-import type { CourseDetailOut } from '../../types/course';
+import type { CourseDetailOut, LessonOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
+import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
 
 interface CourseEditorProps {
@@ -30,47 +31,68 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   // Publish confirmation modal
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     loadCourse();
   }, [courseId]);
 
+  // Tải lại khoá sau mỗi thao tác; chỉ chọn bài đầu tiên khi chưa chọn bài nào.
   const loadCourse = async () => {
-    const data = await courseService.getCourseDetail(courseId);
-    if (data) {
+    try {
+      const data = await courseService.getCourseDetail(courseId);
       setCourse(data);
-      if (data.chapters.length > 0) {
+      if (selectedChapterId === null && data.chapters.length > 0) {
         const firstChap = data.chapters[0];
         setSelectedChapterId(firstChap.id);
         if (firstChap.lessons.length > 0) {
-          selectLesson(firstChap.lessons[0]);
+          await selectLesson(firstChap.lessons[0]);
         }
       }
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not load this course.'));
     }
   };
 
-  const selectLesson = (lesson: any) => {
+  // Danh sách bài trong CourseDetailOut không kèm học liệu, nên đọc chi tiết bài để điền form.
+  const selectLesson = async (lesson: LessonOut) => {
     setSelectedLessonId(lesson.id);
     setLessonTitle(lesson.title);
-    const mat = lesson.materials?.[0];
-    if (mat) {
-      setMaterialType(mat.kind);
-      setMaterialBody(mat.body || '');
-      setMaterialUrl(mat.url || '');
-    } else {
-      setMaterialBody('');
-      setMaterialUrl('');
+    setMaterialBody('');
+    setMaterialUrl('');
+    try {
+      const detail = await courseService.getLesson(lesson.id);
+      const text = detail.materials.find((m) => m.kind === 'text');
+      const video = detail.materials.find((m) => m.kind === 'video');
+      setMaterialBody(text?.body || '');
+      setMaterialUrl(video?.url || '');
+      setMaterialType(text && !video ? 'text' : 'video');
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not load this lesson.'));
+    }
+  };
+
+  const run = async (action: () => Promise<unknown>) => {
+    setError('');
+    try {
+      await action();
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause, 'The change could not be saved.'));
+      return false;
     }
   };
 
   const handleSaveLesson = async () => {
-    if (!selectedChapterId || !selectedLessonId) return;
-    await courseService.addMaterial(courseId, selectedChapterId, selectedLessonId, {
-      kind: materialType,
-      title: lessonTitle + ' Material',
-      body: materialBody,
-      url: materialUrl,
-    });
+    if (!selectedLessonId) return;
+    if (!materialBody.trim() && !(materialType === 'video' && materialUrl.trim())) {
+      setError('Add lesson text or a video URL before saving.');
+      return;
+    }
+    const saved = await run(() =>
+      courseService.saveLesson(selectedLessonId, lessonTitle, materialBody, materialType === 'video' ? materialUrl : ''),
+    );
+    if (!saved) return;
     await loadCourse();
     alert('Đã lưu bài học thành công!');
   };
@@ -91,13 +113,13 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   };
 
   const handleUnpublish = async () => {
-    await courseService.unpublishCourse(courseId);
+    await run(() => courseService.unpublishCourse(courseId));
     loadCourse();
   };
 
   const handleAddChapter = async () => {
     if (!newChapterTitle.trim()) return;
-    await courseService.addChapter(courseId, newChapterTitle.trim());
+    if (!(await run(() => courseService.addChapter(courseId, newChapterTitle.trim())))) return;
     setNewChapterTitle('');
     setShowChapterModal(false);
     loadCourse();
@@ -105,7 +127,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
 
   const handleAddLesson = async () => {
     if (!newLessonTitle.trim() || !selectedChapterId) return;
-    await courseService.addLesson(courseId, selectedChapterId, newLessonTitle.trim(), '');
+    if (!(await run(() => courseService.addLesson(courseId, selectedChapterId, newLessonTitle.trim(), '')))) return;
     setNewLessonTitle('');
     setShowLessonModal(false);
     loadCourse();
@@ -114,6 +136,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   if (!course) {
     return (
       <div className={styles.container}>
+        {error && <div className={styles.alertError} role="alert">{error}</div>}
         <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Đang tải nội dung khóa học...</p>
       </div>
     );
@@ -166,6 +189,12 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
           )}
         </div>
       </div>
+
+      {error && (
+        <div className={styles.alertError} role="alert">
+          {error}
+        </div>
+      )}
 
       {/* 2-Column Main Workspace */}
       <div className={styles.editorLayout}>

@@ -3,6 +3,7 @@ import { FormInput } from '../../components';
 import type { QuizOut, QuizQuestion } from '../../types/assessment';
 import type { TopicOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
+import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
 
 interface QuizEditorProps {
@@ -13,6 +14,8 @@ interface QuizEditorProps {
 export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
   const [quiz, setQuiz] = useState<QuizOut | null>(null);
   const [topics, setTopics] = useState<TopicOut[]>([]);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -21,13 +24,14 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
     ]).then(([q, t]) => {
       setQuiz(q);
       setTopics(t);
-    });
+    }).catch((cause) => setError(errorMessage(cause, 'Could not load the quiz.')));
   }, [courseId]);
 
   const handleAddQuestion = () => {
     if (!quiz) return;
+    // Id âm đánh dấu câu chưa lưu; Save Quiz tạo câu trên server và nhận id thật.
     const newQ: QuizQuestion = {
-      id: Date.now(),
+      id: -Date.now(),
       quiz_id: quiz.id,
       position: quiz.questions.length + 1,
       kind: 'multiple_choice',
@@ -38,16 +42,12 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
         { text: '', is_correct: false },
       ],
     };
-    const updated = { ...quiz, questions: [...quiz.questions, newQ] };
-    setQuiz(updated);
-    courseService.saveCourseQuiz(updated);
+    setQuiz({ ...quiz, questions: [...quiz.questions, newQ] });
   };
 
   const handleRemoveQuestion = (qId: number) => {
     if (!quiz) return;
-    const updated = { ...quiz, questions: quiz.questions.filter((q) => q.id !== qId) };
-    setQuiz(updated);
-    courseService.saveCourseQuiz(updated);
+    setQuiz({ ...quiz, questions: quiz.questions.filter((q) => q.id !== qId) });
   };
 
   const updateQuestion = (qId: number, field: string, val: unknown) => {
@@ -82,15 +82,23 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
   };
 
   const handleSaveAll = async () => {
-    if (quiz) {
-      await courseService.saveCourseQuiz(quiz);
+    if (!quiz || saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      setQuiz(await courseService.saveCourseQuiz(quiz));
       alert('Đã lưu bài Quiz và gắn Topic thành công!');
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not save the quiz.'));
+    } finally {
+      setSaving(false);
     }
   };
 
   if (!quiz) {
     return (
       <div className={styles.container}>
+        {error && <div className={styles.alertError} role="alert">{error}</div>}
         <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Đang tải Quiz Editor...</p>
       </div>
     );
@@ -112,10 +120,17 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
           onClick={handleSaveAll}
           className={styles.btnPrimary}
           aria-label="Save Quiz"
+          disabled={saving}
         >
-          Save Quiz
+          {saving ? 'Saving…' : 'Save Quiz'}
         </button>
       </div>
+
+      {error && (
+        <div className={styles.alertError} role="alert">
+          {error}
+        </div>
+      )}
 
       {/* 2. Quiz details */}
       <div className={styles.formCard} style={{ marginBottom: '24px' }}>

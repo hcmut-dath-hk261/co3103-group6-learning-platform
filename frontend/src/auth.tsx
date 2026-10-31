@@ -6,7 +6,7 @@ type StoredSession = { access_token: string }
 type AuthContextValue = {
   user: Learner | null
   loading: boolean
-  signIn: (input: { email: string; password: string }) => Promise<void>
+  signIn: (input: { email: string; password: string }) => Promise<Learner>
   signUp: (input: { full_name: string; email: string; password: string; goal_id: number }) => Promise<void>
   signOut: () => void
 }
@@ -48,11 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(session.user)
     setToken(session.access_token)
     setLoading(false)
+    return session.user
   }, [])
 
-  const signIn = useCallback(async (input: { email: string; password: string }) => {
-    acceptSession(await apiLogin(input))
-  }, [acceptSession])
+  const signIn = useCallback(async (input: { email: string; password: string }) => acceptSession(await apiLogin(input)), [acceptSession])
 
   const signUp = useCallback(async (input: { full_name: string; email: string; password: string; goal_id: number }) => {
     acceptSession(await apiRegister(input))

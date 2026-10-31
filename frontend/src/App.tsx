@@ -53,8 +53,8 @@ function LoginPage() {
     setError('')
     setSubmitting(true)
     try {
-      await signIn({ email, password })
-      navigate('/dashboard')
+      const signedIn = await signIn({ email, password })
+      navigate(signedIn.role === 'learner' ? '/dashboard' : '/instructor')
     } catch (cause) {
       setError(errorMessage(cause, 'Unable to sign in. Please try again.'))
     } finally {
