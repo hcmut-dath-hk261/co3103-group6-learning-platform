@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, fetchGoals, fetchHealth, type Goal, type Health } from './api'
 import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
+import { InstructorWorkspace } from './pages/instructor'
 import LearnerScreens from './LearnerScreens'
 
 function HomePage() {
@@ -194,9 +195,29 @@ function AppRoutes() {
   const { user } = useAuth()
 
   if (pathname === '/' || pathname === '') return <HomePage />
-  if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <LoginPage />
+if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <LoginPage />
   if (pathname === '/register') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <RegisterPage />
-  if (pathname === '/dashboard' || pathname === '/catalog' || pathname === '/my-learning' || pathname.startsWith('/courses/')) return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
+  if (pathname === '/dashboard' || pathname === '/catalog' || pathname === '/my-learning' || pathname.startsWith('/courses/')) {
+    return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
+  }
+
+  if (pathname.startsWith('/instructor')) {
+    if (!user) return <LoginPage />
+    if (user.role !== 'instructor' && user.role !== 'admin') {
+      return (
+        <main className="centered-message">
+          <h1>403 - Quyền truy cập bị từ chối</h1>
+          <p>Khu vực này chỉ dành cho Giảng viên hoặc Quản trị viên.</p>
+          <Link to="/dashboard">Quay về Dashboard</Link>
+        </main>
+      )
+    }
+    return (
+      <ProtectedRoute>
+        <InstructorWorkspace />
+      </ProtectedRoute>
+    )
+  }
   return <main className="centered-message"><h1>Page not found</h1><Link to="/">Return home</Link></main>
 }
 
