@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useAuth } from '../../auth';
+import { useRouter } from '../../router';
 import styles from './InstructorWorkspace.module.css';
 import { MyCourses } from './MyCourses';
 import { NewCourse } from './NewCourse';
@@ -9,23 +11,13 @@ import { NewQuiz } from './NewQuiz';
 export const InstructorWorkspace = () => {
   const [view, setView] = useState<'my_courses' | 'new_course' | 'editor' | 'quiz' | 'new_quiz'>('my_courses');
   const [activeCourseId, setActiveCourseId] = useState<number>(1);
-  const [userName, setUserName] = useState<string>('Instructor');
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('user');
-      if (stored) {
-        const u = JSON.parse(stored);
-        if (u.full_name) setUserName(u.full_name);
-      }
-    } catch (e) {
-      console.warn(e);
-    }
-  }, []);
+  const { user, signOut } = useAuth();
+  const { navigate } = useRouter();
+  const userName = user?.full_name || 'Instructor';
 
   const handleSignOut = () => {
-    localStorage.clear();
-    window.location.href = '/login';
+    signOut();
+    navigate('/login');
   };
 
   const initialChar = userName.charAt(0).toUpperCase() || 'I';

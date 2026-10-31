@@ -1,315 +1,201 @@
-import type { CourseDetailOut, CourseOut, TopicOut, CourseCreate, ChapterOut, LessonOut, MaterialOut } from '../types/course';
-import type { QuizOut } from '../types/assessment';
+import { errorMessage, request } from '../api';
+import type { CourseDetailOut, CourseOut, TopicOut, CourseCreate, LessonDetailOut, MaterialOut } from '../types/course';
+import type { QuizOut, QuizQuestion } from '../types/assessment';
 
-const STORAGE_KEY = 'mock_instructor_courses';
-const QUIZ_STORAGE_KEY = 'mock_course_quizzes';
+type Page<T> = { items: T[]; total: number; page: number; page_size: number };
 
-const defaultTopics: TopicOut[] = [
-  { id: 1, slug: 'web.react', name: 'React Framework', description: '' },
-  { id: 2, slug: 'web.typescript', name: 'TypeScript Basics', description: '' },
-  { id: 3, slug: 'web.javascript', name: 'JavaScript Modern', description: '' },
-  { id: 4, slug: 'ui.ux-design', name: 'UI/UX Design Fundamentals', description: '' },
-  { id: 5, slug: 'db.sql', name: 'Relational Database & SQL', description: '' },
-  { id: 6, slug: 'python.basics', name: 'Python Basics', description: '' },
-];
+type AssessmentOut = {
+  id: number;
+  course_id: number;
+  kind: 'quiz' | 'assignment';
+  title: string;
+  instructions: string;
+  is_published: boolean;
+};
 
-let cachedTopics: TopicOut[] = [];
+type QuestionInstructorOut = {
+  id: number;
+  assessment_id: number;
+  position: number;
+  kind: 'single_choice' | 'multiple_choice';
+  prompt: string;
+  options: { id: number; position: number; text: string; is_correct: boolean }[];
+  topic_ids: number[];
+};
 
-const initialCourses: CourseDetailOut[] = [
-  {
-    id: 1,
-    slug: 'react-co-ban-cho-nguoi-moi',
-    title: 'React Cơ Bản Cho Người Mới',
-    summary: 'Khóa học nhập môn React từ cơ bản tới nâng cao.',
-    level: 'beginner',
-    status: 'draft',
-    instructor_id: 101,
-    instructor_name: 'Giảng viên Vùng 2',
-    published_at: null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    topics: [
-      { topic_id: 1, slug: 'web.react', name: 'React Framework', role: 'teaches', weight: 1.0 },
-    ],
-    chapters: []
-  }
-];
+type AssessmentDetailOut = AssessmentOut & { questions: QuestionInstructorOut[] };
 
-function getStoredCourses(): CourseDetailOut[] {
-  const data = localStorage.getItem(STORAGE_KEY);
-  if (!data) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(initialCourses));
-    return initialCourses;
-  }
-  return JSON.parse(data);
+const DEFAULT_QUIZ_TITLE = 'Knowledge Check';
+
+function json(method: string, body?: unknown): RequestInit {
+  return body === undefined ? { method } : { method, body: JSON.stringify(body) };
 }
 
-function saveCourses(courses: CourseDetailOut[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(courses));
+function nextPosition(items: { position: number }[]): number {
+  return items.reduce((max, item) => Math.max(max, item.position), 0) + 1;
 }
 
-export const courseService = {
-  getTopics: async (): Promise<TopicOut[]> => {
-    try {
-      const res = await fetch('/api/topics');
-      if (res.ok) {
-        cachedTopics = await res.json();
-        return cachedTopics;
-      }
-    } catch (err) {
-      console.warn('Chưa kết nối được API /api/topics, dùng fallback:', err);
-    }
-    return cachedTopics.length > 0 ? cachedTopics : defaultTopics;
-  },
+function toQuiz(detail: AssessmentDetailOut): QuizOut {
+  return {
+    id: detail.id,
+    course_id: detail.course_id,
+    title: detail.title,
+    instructions: detail.instructions,
+    is_published: detail.is_published,
+    questions: detail.questions.map((q) => ({
+      id: q.id,
+      quiz_id: detail.id,
+      position: q.position,
+      kind: q.kind,
+      prompt: q.prompt,
+      topic_id: q.topic_ids[0] ?? 0,
+      options: q.options.map((o) => ({ id: o.id, text: o.text, is_correct: o.is_correct })),
+    })),
+  };
+}
 
-  getMyCourses: async (): Promise<CourseOut[]> => {
-    return Promise.resolve(getStoredCourses());
-  },
+function questionBody(q: QuizQuestion, position: number) {
+  return {
+    position,
+    kind: q.kind,
+    prompt: q.prompt,
+    points: 1,
+    options: q.options.map((opt, i) => ({ position: i + 1, text: opt.text, is_correct: opt.is_correct })),
+    topic_ids: [q.topic_id],
+  };
+}
 
-  getCourseDetail: async (id: number): Promise<CourseDetailOut | null> => {
-    const list = getStoredCourses();
-    return Promise.resolve(list.find((c: CourseDetailOut) => c.id === id) || null);
-  },
+// Sau khi đã có người làm bài, server từ chối sửa câu hỏi (409), nên câu không đổi thì không gửi lại.
+function isUnchanged(saved: QuestionInstructorOut, body: ReturnType<typeof questionBody>): boolean {
+  return saved.position === body.position
+    && saved.kind === body.kind
+    && saved.prompt === body.prompt
+    && saved.topic_ids.join() === body.topic_ids.join()
+    && saved.options.length === body.options.length
+    && saved.options.every((o, i) => o.text === body.options[i].text && o.is_correct === body.options[i].is_correct);
+}
 
-  createCourse: async (data: CourseCreate): Promise<CourseDetailOut> => {
-    const list = getStoredCourses();
-    const newCourse: CourseDetailOut = {
-      id: Date.now(),
-      slug: data.slug,
-      title: data.title,
-      summary: data.summary,
-      level: data.level,
-      status: 'draft',
-      instructor_id: 101,
-      instructor_name: 'Giảng viên Hiện Tại',
-      published_at: null,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      topics: data.topics.map((t) => {
-        const found = cachedTopics.find((m) => m.id === t.topic_id);
-        return {
-          topic_id: t.topic_id,
-          slug: found?.slug || 'topic',
-          name: found?.name || 'Topic',
-          role: t.role,
-          weight: t.weight
-        };
-      }),
-      chapters: []
-    };
-    list.unshift(newCourse);
-    saveCourses(list);
-    return Promise.resolve(newCourse);
-  },
-
-  updateCourse: async (id: number, data: Partial<CourseCreate>): Promise<CourseDetailOut> => {
-    const list = getStoredCourses();
-    const idx = list.findIndex((c: CourseDetailOut) => c.id === id);
-    if (idx === -1) throw new Error('Course not found');
-    const current = list[idx];
-    
-    const updatedTopics = data.topics
-      ? data.topics.map((t) => {
-          const found = cachedTopics.find((m) => m.id === t.topic_id);
-          return {
-            topic_id: t.topic_id,
-            slug: found?.slug || 'topic',
-            name: found?.name || 'Topic',
-            role: t.role,
-            weight: t.weight
-          };
-        })
-      : current.topics;
-
-    list[idx] = {
-      ...current,
-      ...data,
-      topics: updatedTopics,
-      updated_at: new Date().toISOString()
-    };
-    saveCourses(list);
-    return Promise.resolve(list[idx]);
-  },
-
-  publishCourse: async (id: number): Promise<{ success: boolean; error?: string }> => {
-    const list = getStoredCourses();
-    const course = list.find((c: CourseDetailOut) => c.id === id);
-    if (!course) return { success: false, error: 'Không tìm thấy khoá học.' };
-
-    const hasChapter = course.chapters.length > 0;
-    const hasLesson = hasChapter && course.chapters.some((ch: ChapterOut) => ch.lessons.length > 0);
-    const hasMaterial = hasLesson && course.chapters.some((ch: ChapterOut) => 
-      ch.lessons.some((ls: LessonOut) => (ls.materials?.length || 0) > 0)
+async function upsertMaterial(
+  lesson: LessonDetailOut,
+  kind: 'text' | 'video',
+  title: string,
+  content: string,
+): Promise<void> {
+  if (!content) return;
+  const body = kind === 'text' ? { title, body: content, url: null } : { title, body: null, url: content };
+  const existing = lesson.materials.find((m) => m.kind === kind);
+  if (existing) {
+    await request<MaterialOut>(`/api/materials/${existing.id}`, json('PATCH', body));
+  } else {
+    const created = await request<MaterialOut>(
+      `/api/lessons/${lesson.id}/materials`,
+      json('POST', { ...body, kind, position: nextPosition(lesson.materials) }),
     );
+    lesson.materials.push(created);
+  }
+}
 
-    if (!hasMaterial) {
-      return { success: false, error: 'Để xuất bản, khoá học cần ít nhất 1 chương, 1 bài học và 1 học liệu!' };
+// Mọi hàm gọi API thật qua request(), hàm này tự gắn token của phiên đăng nhập.
+export const courseService = {
+  getTopics: (): Promise<TopicOut[]> => request<TopicOut[]>('/api/topics'),
+
+  getMyCourses: async (): Promise<CourseOut[]> =>
+    (await request<Page<CourseOut>>('/api/me/courses?page_size=100')).items,
+
+  getCourseDetail: (id: number): Promise<CourseDetailOut> => request<CourseDetailOut>(`/api/courses/${id}`),
+
+  createCourse: (data: CourseCreate): Promise<CourseDetailOut> =>
+    request<CourseDetailOut>('/api/courses', json('POST', data)),
+
+  updateCourse: (id: number, data: Partial<CourseCreate>): Promise<CourseDetailOut> =>
+    request<CourseDetailOut>(`/api/courses/${id}`, json('PATCH', data)),
+
+  // Server trả 409 empty_course khi chưa có chương, bài và học liệu; màn hình hiện nguyên lời báo đó.
+  publishCourse: async (id: number): Promise<{ success: boolean; error?: string }> => {
+    try {
+      await request<CourseDetailOut>(`/api/courses/${id}/publish`, json('POST'));
+      return { success: true };
+    } catch (cause) {
+      return { success: false, error: errorMessage(cause, 'Could not publish this course.') };
     }
-
-    course.status = 'published';
-    course.published_at = new Date().toISOString();
-    saveCourses(list);
-    return { success: true };
   },
 
   unpublishCourse: async (id: number): Promise<void> => {
-    const list = getStoredCourses();
-    const course = list.find((c: CourseDetailOut) => c.id === id);
-    if (course) {
-      course.status = 'unpublished';
-      saveCourses(list);
+    await request<CourseDetailOut>(`/api/courses/${id}/unpublish`, json('POST'));
+  },
+
+  addChapter: async (courseId: number, title: string): Promise<void> => {
+    const course = await request<CourseDetailOut>(`/api/courses/${courseId}`);
+    await request(`/api/courses/${courseId}/chapters`, json('POST', { title, position: nextPosition(course.chapters) }));
+  },
+
+  addLesson: async (courseId: number, chapterId: number, title: string, summary: string): Promise<void> => {
+    const course = await request<CourseDetailOut>(`/api/courses/${courseId}`);
+    const chapter = course.chapters.find((ch) => ch.id === chapterId);
+    if (!chapter) throw new Error('Chapter not found.');
+    await request(`/api/chapters/${chapterId}/lessons`, json('POST', { title, summary, position: nextPosition(chapter.lessons) }));
+  },
+
+  // Giảng viên sở hữu khoá được đọc bài mà không cần ghi danh, kèm toàn bộ học liệu.
+  getLesson: (lessonId: number): Promise<LessonDetailOut> => request<LessonDetailOut>(`/api/lessons/${lessonId}`),
+
+  // Mỗi bài giữ tối đa một học liệu chữ và một video: có rồi thì sửa, chưa có thì tạo.
+  saveLesson: async (lessonId: number, title: string, text: string, videoUrl: string): Promise<LessonDetailOut> => {
+    const lesson = await request<LessonDetailOut>(`/api/lessons/${lessonId}`);
+    if (title.trim() && title.trim() !== lesson.title) {
+      await request(`/api/lessons/${lessonId}`, json('PATCH', { title: title.trim() }));
     }
+    const name = title.trim() || lesson.title;
+    await upsertMaterial(lesson, 'text', `${name} · Reading`, text.trim());
+    await upsertMaterial(lesson, 'video', `${name} · Video`, videoUrl.trim());
+    return request<LessonDetailOut>(`/api/lessons/${lessonId}`);
   },
 
-  addChapter: async (courseId: number, title: string): Promise<CourseDetailOut> => {
-    const list = getStoredCourses();
-    const course = list.find((c: CourseDetailOut) => c.id === courseId);
-    if (!course) throw new Error('Course not found');
-    const newChapter: ChapterOut = {
-      id: Date.now(),
-      course_id: courseId,
-      position: course.chapters.length + 1,
-      title,
-      lessons: []
-    };
-    course.chapters.push(newChapter);
-    saveCourses(list);
-    return course;
-  },
-
-  addLesson: async (courseId: number, chapterId: number, title: string, summary: string): Promise<CourseDetailOut> => {
-    const list = getStoredCourses();
-    const course = list.find((c: CourseDetailOut) => c.id === courseId);
-    if (!course) throw new Error('Course not found');
-    const chapter = course.chapters.find((ch: ChapterOut) => ch.id === chapterId);
-    if (!chapter) throw new Error('Chapter not found');
-
-    const newLesson: LessonOut = {
-      id: Date.now(),
-      chapter_id: chapterId,
-      position: chapter.lessons.length + 1,
-      title,
-      summary,
-      material_kinds: [],
-      materials: []
-    };
-    chapter.lessons.push(newLesson);
-    saveCourses(list);
-    return course;
-  },
-
-  addMaterial: async (
-    courseId: number,
-    chapterId: number,
-    lessonId: number,
-    material: { kind: 'text' | 'video'; title: string; body?: string; url?: string }
-  ): Promise<CourseDetailOut> => {
-    const list = getStoredCourses();
-    const course = list.find((c: CourseDetailOut) => c.id === courseId);
-    if (!course) throw new Error('Course not found');
-    const chapter = course.chapters.find((ch: ChapterOut) => ch.id === chapterId);
-    const lesson = chapter?.lessons.find((l: LessonOut) => l.id === lessonId);
-    if (!lesson) throw new Error('Lesson not found');
-
-    if (!lesson.materials) lesson.materials = [];
-    const newMat: MaterialOut = {
-      id: Date.now(),
-      lesson_id: lessonId,
-      position: lesson.materials.length + 1,
-      kind: material.kind,
-      title: material.title,
-      body: material.kind === 'text' ? (material.body || '') : null,
-      url: material.kind === 'video' ? (material.url || '') : null
-    };
-    lesson.materials.push(newMat);
-    if (!lesson.material_kinds.includes(material.kind)) {
-      lesson.material_kinds.push(material.kind);
-    }
-    saveCourses(list);
-    return course;
-  },
-
-  // Đọc Quiz theo đúng chuẩn assessment.md
+  // Màn hình soạn quiz làm việc với quiz đầu tiên của khoá; khoá chưa có quiz thì trả bản nháp id 0.
   getCourseQuiz: async (courseId: number): Promise<QuizOut> => {
-    try {
-      const res = await fetch(`/api/courses/${courseId}/assessments`);
-      if (res.ok) {
-        const data = await res.json();
-        const assessments = Array.isArray(data) ? data : (data.items || []);
-        if (assessments.length > 0) {
-          // Lấy chi tiết câu hỏi từ assessment đầu tiên
-          const detailRes = await fetch(`/api/assessments/${assessments[0].id}`);
-          if (detailRes.ok) {
-            return await detailRes.json();
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Lấy quiz từ API thất bại, chuyển sang bộ nhớ đệm:', err);
+    const assessments = await request<AssessmentOut[]>(`/api/courses/${courseId}/assessments`);
+    const quiz = assessments.find((a) => a.kind === 'quiz');
+    if (!quiz) {
+      return { id: 0, course_id: courseId, title: DEFAULT_QUIZ_TITLE, instructions: '', questions: [], is_published: false };
     }
-
-    const raw = localStorage.getItem(`${QUIZ_STORAGE_KEY}_${courseId}`);
-    if (raw) return JSON.parse(raw);
-    return {
-      id: courseId,
-      course_id: courseId,
-      title: 'UX Foundations - Knowledge Check',
-      instructions: 'Trả lời các câu hỏi sau để hoàn thành bài test.',
-      questions: [],
-      is_published: false
-    };
+    return toQuiz(await request<AssessmentDetailOut>(`/api/assessments/${quiz.id}`));
   },
 
-  saveCourseQuiz: async (quiz: QuizOut): Promise<void> => {
-    localStorage.setItem(`${QUIZ_STORAGE_KEY}_${quiz.course_id}`, JSON.stringify(quiz));
-
-    try {
-      const res = await fetch(`/api/courses/${quiz.course_id}/assessments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          kind: 'quiz',
-          title: quiz.title,
-          instructions: quiz.instructions || '',
-          is_published: false
-        })
-      });
-
-      if (res.ok) {
-        const assessment = await res.json();
-        const assessmentId = assessment.id || quiz.id;
-
-        if (quiz.questions && quiz.questions.length > 0) {
-          for (let i = 0; i < quiz.questions.length; i++) {
-            const q = quiz.questions[i];
-            await fetch(`/api/assessments/${assessmentId}/questions`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                position: i + 1,
-                kind: q.kind || 'multiple_choice',
-                prompt: q.prompt,
-                points: 1.0,
-                explanation: '',
-                topic_ids: [q.topic_id || 1],
-                options: q.options.map((opt, oIdx) => ({
-                  position: oIdx + 1,
-                  text: opt.text,
-                  is_correct: !!opt.is_correct
-                }))
-              })
-            }).catch(() => undefined);
-          }
-        }
-
-        await fetch(`/api/assessments/${assessmentId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ is_published: true })
-        }).catch(() => undefined);
-      }
-    } catch (err) {
-      console.warn('Lỗi gọi API lưu quiz, giữ lại bản sao lưu localStorage:', err);
+  // Đồng bộ quiz trên màn hình với server: xoá câu đã bỏ, sửa câu cũ, thêm câu mới, rồi xuất bản
+  // khi quiz có ít nhất một câu. Trả về quiz đọc lại từ server để câu mới mang id thật.
+  saveCourseQuiz: async (quiz: QuizOut): Promise<QuizOut> => {
+    let assessmentId = quiz.id;
+    if (assessmentId === 0) {
+      const created = await request<AssessmentOut>(
+        `/api/courses/${quiz.course_id}/assessments`,
+        json('POST', { kind: 'quiz', title: quiz.title, instructions: quiz.instructions, is_published: false }),
+      );
+      assessmentId = created.id;
+    } else {
+      await request(`/api/assessments/${assessmentId}`, json('PATCH', { title: quiz.title, instructions: quiz.instructions }));
     }
-  }
+
+    const saved = await request<AssessmentDetailOut>(`/api/assessments/${assessmentId}`);
+    const keptIds = new Set(quiz.questions.map((q) => q.id));
+    for (const q of saved.questions) {
+      if (!keptIds.has(q.id)) await request(`/api/questions/${q.id}`, json('DELETE'));
+    }
+    // Chỉ có xoá và thêm cuối, không có kéo thả, nên gán lại vị trí theo thứ tự tăng dần không đụng chỗ của câu khác.
+    const savedById = new Map(saved.questions.map((q) => [q.id, q]));
+    for (const [i, q] of quiz.questions.entries()) {
+      const body = questionBody(q, i + 1);
+      const current = savedById.get(q.id);
+      if (current) {
+        if (!isUnchanged(current, body)) await request(`/api/questions/${q.id}`, json('PATCH', body));
+      } else {
+        await request(`/api/assessments/${assessmentId}/questions`, json('POST', body));
+      }
+    }
+
+    const published = quiz.questions.length > 0;
+    if (published !== saved.is_published) {
+      await request(`/api/assessments/${assessmentId}`, json('PATCH', { is_published: published }));
+    }
+    return toQuiz(await request<AssessmentDetailOut>(`/api/assessments/${assessmentId}`));
+  },
 };

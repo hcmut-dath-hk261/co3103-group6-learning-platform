@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { CourseOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
+import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
 
 interface MyCoursesProps {
@@ -12,9 +13,12 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
   const [courses, setCourses] = useState<CourseOut[]>([]);
   const [activeTab, setActiveTab] = useState<'all' | 'published' | 'draft'>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    courseService.getMyCourses().then(setCourses);
+    courseService.getMyCourses()
+      .then(setCourses)
+      .catch((cause) => setError(errorMessage(cause, 'Could not load your courses.')));
   }, []);
 
   const publishedCount = courses.filter(c => c.status === 'published').length;
@@ -85,6 +89,12 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
           />
         </div>
       </div>
+
+      {error && (
+        <div className={styles.alertError} role="alert">
+          {error}
+        </div>
+      )}
 
       {/* Course Cards Grid */}
       {filteredCourses.length === 0 ? (

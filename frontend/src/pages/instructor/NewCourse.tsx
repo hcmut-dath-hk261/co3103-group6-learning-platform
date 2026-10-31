@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FormInput } from '../../components';
 import type { TopicOut, CourseCreate } from '../../types/course';
 import { courseService } from '../../services/courseService';
+import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
 
 interface NewCourseProps {
@@ -19,10 +20,12 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
   const [error, setError] = useState('');
 
   useEffect(() => {
-    courseService.getTopics().then((res) => {
-      setTopics(res);
-      if (res.length > 0) setSelectedTopicId(res[0].id);
-    });
+    courseService.getTopics()
+      .then((res) => {
+        setTopics(res);
+        if (res.length > 0) setSelectedTopicId(res[0].id);
+      })
+      .catch((cause) => setError(errorMessage(cause, 'Could not load topics.')));
   }, []);
 
   const handleSaveDraft = async () => {
@@ -31,7 +34,11 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
       return;
     }
 
+    // Bỏ dấu tiếng Việt trước, vì slug chỉ nhận chữ thường không dấu, số và gạch nối.
     const slug = title
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/gi, 'd')
       .toLowerCase()
       .trim()
       .replace(/[^\w\s-]/g, '')
@@ -52,8 +59,12 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
       ],
     };
 
-    const created = await courseService.createCourse(newCourseData);
-    onCourseCreated(created.id);
+    try {
+      const created = await courseService.createCourse(newCourseData);
+      onCourseCreated(created.id);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not create the course.'));
+    }
   };
 
   return (

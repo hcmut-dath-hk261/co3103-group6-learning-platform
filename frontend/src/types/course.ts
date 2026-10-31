@@ -39,6 +39,18 @@ export interface LessonOut {
   materials?: MaterialOut[];
 }
 
+export interface LessonDetailOut {
+  id: number;
+  chapter_id: number;
+  course_id: number;
+  position: number;
+  title: string;
+  summary: string;
+  materials: MaterialOut[];
+  prev_lesson_id: number | null;
+  next_lesson_id: number | null;
+}
+
 export interface ChapterOut {
   id: number;
   course_id: number;
