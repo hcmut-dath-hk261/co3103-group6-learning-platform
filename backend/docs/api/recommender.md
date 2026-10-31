@@ -24,17 +24,23 @@ The registration form shows `title`, and `description` under it when that is not
 
 ## Personalized recommendations (v0)
 
-`POST /api/me/recommendations` asks for a fresh set of at most three courses for the signed-in learner. It is a `POST` because every call writes rows to `recommendations` (one per course, all with the same `batch_id`, `algorithm = personalized`, `context = dashboard`); the dashboard panel calls it when it opens. There is no request body: who is asking comes from the token, and the goal from the learner's `goal_id`.
+`POST /api/me/recommendations` asks for a fresh set of three courses for the signed-in learner. It is a `POST` because every call writes rows to `recommendations` (one per course, all with the same `batch_id`, `algorithm = personalized`, `context = dashboard`); the dashboard panel calls it when it opens. There is no request body: who is asking comes from the token, and the goal from the learner's `goal_id`.
 
-How the three courses are chosen (formula v0, the target values are fixed in week 45):
+A learner with a goal always gets exactly three courses, as long as at least three `published` courses exist that the learner has not enrolled in. A new learner with no quiz result is no exception.
+
+How the three courses are chosen (formula v0, the target values and the penalty are fixed in week 45):
 
 1. Candidates are `published` courses with no `enrolments` row for the learner. A row with status `left` still counts as enrolled, so a course the learner left is not offered again.
-2. A candidate is dropped when one of its `requires` topics has `topic_mastery.mastery` below 0.5. A topic with no mastery row counts as 0.
-3. For each `teaches` topic of the candidate that is also in the learner's goal (`goal_topics`), the gap is `max(0, target_mastery - mastery)`. The score is the sum of `weight * gap`. A candidate with a score of 0 is dropped.
-4. The three highest scores win, ties broken by lower course `id`. `rank` is 1 to 3.
-5. `reason_topic` is the topic with the largest `weight * gap` of that course, and `reason` is one sentence naming it.
+2. Every candidate falls in one of four tiers, and a lower tier always comes before a higher one:
+   - **Tier 1, goal courses.** The course teaches a topic of the learner's goal (`goal_topics`) with a gap. The gap is `max(0, target_mastery - mastery)`, and the score is the sum of `weight * gap`. A `requires` topic with `topic_mastery.mastery` below 0.5 no longer drops the course: its score is multiplied by 0.5 for each such topic. A topic with no mastery row counts as 0.
+   - **Tier 2, foundation courses.** The course is not in tier 1 and teaches a `requires` topic (mastery below 0.5) of a tier 1 course. Its score is the score of the best tier 1 course it prepares for.
+   - **Tier 3, next steps.** The course is not in tier 1 or 2 and has a `requires` topic that is in the goal. Its score is the sum of the gaps of those topics.
+   - **Tier 4, everything else.** Score 0.
+3. Inside a tier the higher score wins, ties broken by lower course `id`. The first three courses in that order win, and `rank` is 1 to 3.
+4. `reason_topic` depends on the tier. Tier 1: the topic with the largest `weight * gap`. Tier 2: the `requires` topic the course teaches, and the reason names the tier 1 course it prepares for ("Learn X first to be ready for course Y"). Tier 3: the `requires` topic that is in the goal, with the largest gap. Tier 4: the topic of the course with the lowest topic `id`.
+5. `reason` is one sentence that names `reason_topic`. Every course gets a `recommendations` row with its `rank`, `score`, `reason` and `reason_topic_id`.
 
-Fewer than three courses may qualify, so `items` holds between 0 and 3 entries. A learner with no goal gets `items: []` and nothing is written; recommending from the goal alone for a new learner belongs to weeks 45 to 47. An empty batch still carries a fresh `batch_id` that matches no rows.
+Fewer than three courses come back only when fewer than three candidates exist (or a tier 4 course teaches no topic at all). A learner with no goal gets `items: []` and nothing is written; recommending for a learner who skipped goal selection belongs to weeks 45 to 47. An empty batch still carries a fresh `batch_id` that matches no rows.
 
 Example answer (201):
 
@@ -61,7 +67,7 @@ Example answer (201):
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `batch_id` | string (UUID) | no | Shared by every row written by this call |
-| `items` | list of `RecommendationOut` | no | Between 0 and 3, ordered by `rank` |
+| `items` | list of `RecommendationOut` | no | Three when a goal is set and three candidates exist, otherwise fewer; ordered by `rank` |
 
 `RecommendationOut`
 
@@ -70,7 +76,7 @@ Example answer (201):
 | `rank` | integer | no | 1 is the best |
 | `course_id` | integer | no | |
 | `title` | string | no | Course title |
-| `score` | number | no | Sum of weight times gap, rounded to 5 decimals |
+| `score` | number | no | Score inside the course's tier, rounded to 5 decimals. Tier 1: sum of weight times gap, halved for each unmet prerequisite; tier 4: 0 |
 | `reason` | string | no | One sentence that names `reason_topic` |
 | `reason_topic` | `TopicRef` | no | The topic the reason is about |
 

@@ -19,7 +19,15 @@ from app.models.recommender import (
     TopicRole,
 )
 from app.models.users import User
-from app.recommender.personalized import CandidateCourse, rank_courses
+from app.recommender.personalized import (
+    PREREQUISITE_MASTERY,
+    TIER_FOUNDATION,
+    TIER_GOAL,
+    TIER_NEXT_STEP,
+    CandidateCourse,
+    Scored,
+    rank_courses,
+)
 
 
 @dataclass(frozen=True)
@@ -36,6 +44,28 @@ def _reason(topic: Topic, mastery: float, target: float) -> str:
         f"Recommended because you are still building {topic.name} "
         f"(mastery {mastery:.2f}, your goal needs {target:.2f})."
     )
+
+
+def _reason_for(
+    scored: Scored,
+    topic: Topic,
+    mastery: float,
+    goal_targets: dict[int, float],
+    courses: dict[int, Course],
+) -> str:
+    if scored.tier == TIER_GOAL:
+        return _reason(topic, mastery, goal_targets[topic.id])
+    if scored.tier == TIER_FOUNDATION and scored.because_course_id is not None:
+        return (
+            f"Learn {topic.name} first to be ready for {courses[scored.because_course_id].title} "
+            f"(mastery {mastery:.2f}, that course needs {PREREQUISITE_MASTERY:.2f})."
+        )
+    if scored.tier == TIER_NEXT_STEP:
+        return (
+            f"A next step after your goal: this course builds on {topic.name} "
+            f"(mastery {mastery:.2f}, your goal needs {goal_targets[topic.id]:.2f})."
+        )
+    return f"Also worth a look: this course teaches {topic.name}."
 
 
 def recommend_for_dashboard(
@@ -83,7 +113,7 @@ def recommend_for_dashboard(
     result: list[RecommendedCourse] = []
     for rank, scored in enumerate(top, start=1):
         topic = topics[scored.reason_topic_id]
-        reason = _reason(topic, mastery.get(topic.id, 0.0), goal_targets[topic.id])
+        reason = _reason_for(scored, topic, mastery.get(topic.id, 0.0), goal_targets, courses)
         score = round(scored.score, 5)
         session.add(
             Recommendation(
