@@ -28,7 +28,7 @@ Owner: backend assessment and interaction. Written to the rules in [`../api-conv
 2. **Mastery:** in the same transaction as the grading, every graded question adds one answer per topic in `question_topics` to `topic_mastery`, using `update_topic_mastery` in `app/recommender/mastery.py`. Every graded attempt counts, not only the first.
 3. **Attempts:** a learner may start an attempt only with an `active` or `completed` enrolment. One attempt may be `in_progress` at a time, every attempt is kept, and `max_attempts` counts all of them. `PATCH /api/attempts/{attempt_id}` replaces all saved selections of the attempt. `answers` in `AttemptDetailOut` lists every question of the assessment, with `selected_option_ids` empty when nothing is chosen.
 4. **Editing questions:** once any learner has started an attempt, the questions of that assessment can no longer be edited or deleted (`409 assessment_has_attempts`), because replacing options would erase the selections stored in earlier attempts. The assessment itself (title, deadline, `is_published`) can still be edited.
-5. **Not built yet:** `POST /api/attempts/{attempt_id}/grade` for assignments and the Interaction routes below. Submitting an `assignment` only sets `status` to `submitted`.
+5. **Not built yet:** `POST /api/attempts/{attempt_id}/grade` for assignments and the thread routes below. Submitting an `assignment` only sets `status` to `submitted`.
 
 ## Interaction
 
@@ -36,8 +36,38 @@ Owner: backend assessment and interaction. Written to the rules in [`../api-conv
 |---|---|---|---|---|---|
 | `GET` | `/api/lessons/{lesson_id}/threads` | `learner (enrolled), instructor (owner), admin` | Query: `page`, `page_size` | 200 `Page[ThreadOut]`, ordered by `id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `not_enrolled`, `not_course_owner`; 404 `not_found`; 422 `validation_error` |
 | `POST` | `/api/lessons/{lesson_id}/threads` | `learner (enrolled), instructor (owner), admin` | Body `ThreadCreate` | 201 `ThreadOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `not_enrolled`, `not_course_owner`; 404 `not_found`; 422 `validation_error` |
-| `GET` | `/api/me/notifications` | `signed in` | Query: `page`, `page_size` | 200 `Page[NotificationOut]`, ordered by `id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 422 `validation_error` |
-| `POST` | `/api/content-reports` | `signed in` | Body `ContentReportCreate` | 201 `ContentReportOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 422 `validation_error` |
+| `GET` | `/api/me/notifications` | `signed in` | Query: `page`, `page_size`, `unread` (`true` or `false`) | 200 `Page[NotificationOut]`, ordered by `-created_at`, `-id`. Creates the missing `deadline` notifications first, see the notification rules | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 422 `validation_error` |
+| `POST` | `/api/notifications/{notification_id}/read` | `signed in` (owner) | Nothing | 200 `NotificationOut`. A notification that is already read keeps its first `read_at` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`, also for another user's notification |
+| `POST` | `/api/content-reports` | `signed in` | Body `ContentReportCreate` | 201 `ContentReportOut` with `status` `open` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found` when the target does not exist; 409 `already_reported` when the caller already has an open report on the same target; 422 `validation_error` |
+
+Administrators list and resolve reports through `/api/admin/content-reports`, listed in [`users.md`](users.md) with the other administrator routes.
+
+### Notification rules
+
+1. **Who writes them:** any route calls `notify` or `notify_many` from [`app/notifications.py`](../../app/notifications.py) before its own `session.commit()`. The helper only adds rows, so the notification and the action that caused it are saved or rolled back together. `title` is cut to 200 characters, `body` defaults to `""`, and `link` is an in-app path or `null`.
+
+   ```python
+   from app.models.interaction import NotificationKind
+   from app.notifications import notify
+
+   notify(session, user_id=thread.author_id, kind=NotificationKind.REPLY,
+          title="New reply to your question", body=thread.title,
+          link=f"/courses/{course_id}/lessons/{thread.lesson_id}")
+   session.commit()
+   ```
+
+2. **Kinds and who sends them:**
+
+   | `kind` | Sent when | Sent by | `link` |
+   |---|---|---|---|
+   | `new_content` | An instructor adds a lesson to a published course | `POST /api/chapters/{chapter_id}/lessons`, to every learner whose enrolment is `active` or `completed` | `/courses/{course_id}/lessons/{lesson_id}` |
+   | `deadline` | A published quiz or assignment of a published course is due within 48 hours and the learner has no `submitted` or `graded` attempt on it | `GET /api/me/notifications`, at most once per learner and assessment | `/courses/{course_id}/quiz/{assessment_id}` or `/courses/{course_id}/assignments/{assessment_id}` |
+   | `reply` | Someone answers a thread | The posts route of #55 | Proposed: the lesson page of the thread |
+   | `result` | An instructor grades an assignment | The grading route of #55 | Proposed: the assignment page |
+   | `report_resolved` | An administrator resolves a report | `PATCH /api/admin/content-reports/{report_id}`, to the reporter | `null` |
+
+3. **No background job:** deadline notifications are created when the learner opens the list, because the stack has no scheduler and the brief does not need one. A learner who never opens the list in the 48 hours before a deadline gets no notification for it. The assignment path is a proposal for the screens of #65; the quiz path is the one the learner screens use today.
+4. **Unread badge:** `GET /api/me/notifications?unread=true&page_size=1` and read `total`.
 
 ## Schemas
 
@@ -275,8 +305,8 @@ Learners receive `QuestionOut` when viewing an assessment before submitting; it 
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `target_type` | `ReportTarget` | no | Enum: `thread`, `post`, `course`, `lesson` |
-| `target_id` | integer | no | |
-| `reason` | string | no | |
+| `target_id` | integer | no | Id in the table named by `target_type` |
+| `reason` | string | no | 1 to 1000 characters after trimming spaces |
 
 `ContentReportOut`
 

@@ -30,6 +30,7 @@ from app.models.courses import (
 )
 from app.models.recommender import CourseTopic, Recommendation, Topic, TopicRole
 from app.models.users import AccountStatus, Role, User
+from app.notifications import notify_new_lesson
 from app.pagination import Page, paginate
 from app.schemas.courses import (
     ChapterCreate,
@@ -1093,6 +1094,8 @@ def create_lesson(
     )
     session.add(lesson)
     course.updated_at = datetime.now(UTC)
+    session.flush()
+    notify_new_lesson(session, course, lesson)
     session.commit()
     return _build_lesson_detail(session, lesson, course.id)
 
