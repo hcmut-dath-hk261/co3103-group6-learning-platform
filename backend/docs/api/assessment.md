@@ -50,9 +50,14 @@ Administrators list and resolve reports through `/api/admin/content-reports`, li
    from app.models.interaction import NotificationKind
    from app.notifications import notify
 
-   notify(session, user_id=thread.author_id, kind=NotificationKind.REPLY,
-          title="New reply to your question", body=thread.title,
-          link=f"/courses/{course_id}/lessons/{thread.lesson_id}")
+   notify(
+       session,
+       user_id=thread.author_id,
+       kind=NotificationKind.REPLY,
+       title="New reply to your question",
+       body=thread.title,
+       link=f"/courses/{course_id}/lessons/{thread.lesson_id}",
+   )
    session.commit()
    ```
 
