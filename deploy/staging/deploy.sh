@@ -10,7 +10,8 @@ set -euo pipefail
 
 RESOURCE_GROUP=rg-dath261-group6-staging
 VM=vm-staging
-APP_URL=http://dath261-group6.indonesiacentral.cloudapp.azure.com
+HOST=dath261-group6.indonesiacentral.cloudapp.azure.com
+APP_URL=https://$HOST
 # run-command lặng lẽ bỏ qua script cỡ 200 KB. 500 dòng base64 chỉ khoảng 33 KB.
 LINES_PER_PART=500
 
@@ -40,12 +41,17 @@ EOF" >/dev/null
 done
 echo
 
-# Override lấy từ bản checkout đang chạy script này, không lấy từ commit được deploy, để deploy
-# lại một commit cũ vẫn giữ cấu hình máy chủ hiện tại.
+# Override và nginx-https.conf lấy từ bản checkout đang chạy script này, không lấy từ commit được
+# deploy, để deploy lại một commit cũ vẫn giữ cấu hình máy chủ hiện tại.
 echo "Dựng và khởi động lại trên máy ảo"
 # run-command báo thành công kể cả khi script trên máy ảo lỗi, nên script tự in DEPLOY_OK ở cuối.
 output=$(run "$(cat <<SCRIPT
 set -eu
+# nginx-https.conf cần chứng chỉ; thiếu thì frontend không lên, nên dừng trước khi đụng bản đang chạy.
+if [ ! -f /etc/letsencrypt/live/$HOST/fullchain.pem ]; then
+  echo 'Máy ảo chưa có chứng chỉ HTTPS, chạy deploy/staging/enable-https.sh trước. Staging vẫn chạy bản cũ'
+  exit 1
+fi
 base64 -d /tmp/deploy/app.b64 > /tmp/deploy/app.tar.gz
 echo '$sum  /tmp/deploy/app.tar.gz' | sha256sum -c --quiet
 cd /home/dath
@@ -53,6 +59,9 @@ rm -rf app.new && mkdir app.new && tar -xzf /tmp/deploy/app.tar.gz -C app.new
 cp app/.env app.new/.env
 cat > app.new/docker-compose.override.yml <<'EOF'
 $(cat deploy/staging/docker-compose.override.yml)
+EOF
+cat > app.new/nginx-https.conf <<'EOF'
+$(cat deploy/staging/nginx-https.conf)
 EOF
 echo $rev > app.new/DEPLOYED_REV
 chown -R dath:dath app.new
@@ -66,7 +75,8 @@ fi
 rm -rf app.old && mv app app.old && mv app.new app
 cd app
 runuser -u dath -- docker compose up -d --remove-orphans >> /home/dath/deploy.log 2>&1 </dev/null
-curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost/api/health
+# Gọi qua HTTPS ngay trên máy ảo: cổng 80 giờ chỉ trả 301, curl coi đó là thành công.
+curl -fsS --retry 30 --retry-delay 2 --retry-all-errors --resolve $HOST:443:127.0.0.1 https://$HOST/api/health
 echo
 runuser -u dath -- docker compose exec -T backend python -m app.seed </dev/null
 runuser -u dath -- docker image prune -f > /dev/null </dev/null

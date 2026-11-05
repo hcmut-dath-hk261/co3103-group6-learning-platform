@@ -1,11 +1,14 @@
-# Override chỉ dùng trên máy ảo staging (#13). deploy.sh chép file này vào thư mục app trên máy ảo
-# dưới tên docker-compose.override.yml, nên mọi lệnh docker compose chạy ở đó đều đọc nó.
-# Cần Docker Compose 2.24.4 trở lên cho !override và !reset.
 services:
   frontend:
-    # Chỉ mở cổng 80 ra ngoài, bỏ cổng 8080 của bản chạy trên máy mình.
+    # Mở cổng 80 (chỉ để chuyển hướng) và 443 ra ngoài, bỏ cổng 8080 của bản chạy trên máy mình.
     ports: !override
       - "80:80"
+      - "443:443"
+    # deploy.sh chép nginx-https.conf vào thư mục app cạnh file này. Chứng chỉ do certbot trên
+    # máy ảo quản lý, container chỉ đọc.
+    volumes:
+      - ./nginx-https.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     restart: unless-stopped
 
   backend:
