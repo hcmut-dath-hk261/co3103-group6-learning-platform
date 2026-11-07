@@ -12,6 +12,7 @@ Staging runs the latest `main` at **https://dath261-group6.indonesiacentral.clou
 | App directory | `/home/dath/app`, owned by user `dath`; `DEPLOYED_REV` in it holds the running commit, `/home/dath/app.old` holds the previous one |
 | Secrets | `/home/dath/app/.env`, mode 600, generated on the machine. Never copied into the repository |
 | Deploy log | `/home/dath/deploy.log` |
+| Backups | Daily database dump at 03:17 Vietnam time in `/home/dath/backups`, kept 14 days. See [Database backup](#database-backup) |
 
 ## Deploy a new commit
 
@@ -70,6 +71,51 @@ az vm start -g rg-dath261-group6-staging -n vm-staging
 ```
 
 The seed runs on every deploy because it never creates duplicates; see [backend/docs/seed.md](../backend/docs/seed.md).
+
+## Database backup
+
+A systemd timer on the machine dumps the database every day at 03:17 Vietnam time into `/home/dath/backups`, one `pg_dump` custom format file per run named `app-YYYYMMDD-HHMMSS.dump`, and deletes files older than 14 days. Install it once, and again whenever [`staging/db-backup.sh`](staging/db-backup.sh) changes:
+
+```bash
+bash deploy/staging/enable-backup.sh
+```
+
+The script copies `db-backup.sh` to `/usr/local/bin/db-backup` on the machine, installs `db-backup.service` and `db-backup.timer`, takes one backup straight away and restores it into a scratch database to prove the file works. It prints `BACKUP_OK` only when the restored copy has the same tables and the same number of rows in every table as the live database. Staging stays online throughout. The timer has `Persistent=true`, so a run missed while the machine was off happens as soon as it starts again. `pg_dump` and `pg_restore` run inside the `db` container, so they always match the server version and need no password.
+
+To list the backups and the last runs:
+
+```bash
+az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id RunShellScript \
+  --scripts 'ls -lh /home/dath/backups; journalctl -u db-backup.service -n 6 --no-pager -o cat' \
+  --query 'value[0].message' -o tsv
+```
+
+To test a backup without touching live data, restore it into the scratch database and compare row counts. Without a file name it takes the newest backup. It ends with `RESTORE_CHECK_OK` when every table matches; an older file shows the tables that changed since it was taken, which is expected.
+
+```bash
+az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id RunShellScript \
+  --scripts 'db-backup check /home/dath/backups/app-20261108-031700.dump' \
+  --query 'value[0].message' -o tsv
+```
+
+To restore for real, which replaces the live database:
+
+```bash
+az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id RunShellScript \
+  --scripts 'db-backup restore /home/dath/backups/app-20261108-031700.dump' \
+  --query 'value[0].message' -o tsv
+```
+
+It first backs up the live database, so a restore can itself be undone with the file it names; if the restore fails halfway, it prints the command that goes back to that file. Then it stops the backend, drops and recreates the database, restores the file and starts the backend again, and ends with `RESTORE_OK`. The API is down only while the restore runs, a few seconds at the current size. When the file predates a migration of the running code, the backend applies that migration again as it starts, because its container runs `alembic upgrade head` first.
+
+The backups sit on the machine's own disk. They cover a bad migration, a faulty deploy or deleted rows, not the loss of the machine or its disk. Before a risky change to the machine itself, copy the backups off it over SSH (see [Logs and a shell](#logs-and-a-shell)):
+
+```bash
+scp -i ~/.ssh/dath261_staging \
+  "dath@dath261-group6.indonesiacentral.cloudapp.azure.com:/home/dath/backups/app-*.dump" .
+```
+
+Uploaded files are not part of this backup. When the storage module of [#64](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/64) adds its Docker volume, `db-backup.sh` has to archive that volume too.
 
 ## Trial account passwords
 
@@ -157,13 +203,14 @@ chown -R dath:dath /home/dath/app'
 
 `DEV_AUTH` is left out on purpose: staging must refuse the temporary `dev-<user_id>` tokens.
 
-### 4. Get the certificate, deploy and check
+### 4. Get the certificate, deploy, turn on backups and check
 
-On a new machine there is no frontend container yet for `enable-https.sh` to stop; its stop and start hooks ignore that, and `certbot` finds port 80 free.
+On a new machine there is no frontend container yet for `enable-https.sh` to stop; its stop and start hooks ignore that, and `certbot` finds port 80 free. `enable-backup.sh` needs the running `db` container, so it comes after the first deploy.
 
 ```bash
 bash deploy/staging/enable-https.sh
 bash deploy/staging/deploy.sh
+bash deploy/staging/enable-backup.sh
 curl https://dath261-group6.indonesiacentral.cloudapp.azure.com/api/health
 ```
 
