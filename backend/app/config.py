@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     seed_learner_password: str = ""
     seed_instructor_password: str = ""
     seed_admin_password: str = ""
+    # Thư mục chứa file upload (#64). Trong Docker là volume gắn vào /data/files.
+    storage_dir: str = "storage"
+    # Cỡ tối đa một file upload. nginx đặt client_max_body_size lớn hơn một chút để API tự trả lỗi.
+    max_upload_bytes: int = 20 * 1024 * 1024
 
     @field_validator("jwt_secret")
     @classmethod

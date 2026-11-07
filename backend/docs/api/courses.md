@@ -36,6 +36,14 @@ Owner: backend, courses and enrolment. Written to the rules in [`../api-conventi
 | `POST` | `/api/lessons/{lesson_id}/materials` | `instructor (owner), admin` | Body `MaterialCreate` | 201 `MaterialOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error`, `invalid_material_content` |
 | `PATCH` | `/api/materials/{material_id}` | `instructor (owner), admin` | Body `MaterialUpdate` | 200 `MaterialOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 422 `validation_error`, `invalid_material_content` |
 | `DELETE` | `/api/materials/{material_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `course_has_enrolments` |
+| `POST` | `/api/lessons/{lesson_id}/materials/file` | `instructor (owner), admin` | `multipart/form-data`: `file`, `position`, `title` | 201 `MaterialOut` with `kind` `file` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `position_taken`; 413 `file_too_large`; 422 `validation_error`, `unsupported_file_type`, `empty_file` |
+| `PUT` | `/api/materials/{material_id}/file` | `instructor (owner), admin` | `multipart/form-data`: `file` | 200 `MaterialOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `not_a_file_material`; 413 `file_too_large`; 422 `validation_error`, `unsupported_file_type`, `empty_file` |
+
+### File materials
+
+A material of kind `file` holds an uploaded file instead of a `body` or a `url`. It is created only by `POST /api/lessons/{lesson_id}/materials/file`; the JSON route answers `422 invalid_material_content` for `kind` `file`, and `PATCH` cannot turn a file material into another kind or the other way round. `PATCH` still changes its `title` and `position`. `PUT /api/materials/{material_id}/file` swaps the file and keeps the row, which is how an instructor fixes a file after learners have enrolled, since deleting is then refused. The old bytes are removed once the new file is saved.
+
+Upload rules come from the storage module, [`app/storage.py`](../../app/storage.py), and apply to every upload route in the project. A file is at most 20 MB (`413 file_too_large`) and not empty (`422 empty_file`). Its extension, in any case, must be one of `.pdf`, `.txt`, `.md`, `.csv`, `.json`, `.docx`, `.pptx`, `.xlsx`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.zip`, `.py`, `.ipynb`, `.java`, `.c`, `.cpp`, `.h`, `.js`, `.ts`, `.sql`, `.css`; anything else, a name without an extension included, is `422 unsupported_file_type`. HTML and SVG are refused because a browser runs their scripts; a web exercise goes in a `.zip`. The server keeps the original name, without folders or control characters and cut to 200 bytes, and returns it as `file_name`. Deleting a material, lesson or chapter also deletes its files.
 
 Publishing requires at least one chapter containing at least one lesson with at least one material (`409 empty_course` otherwise). First publication sets `published_at` to the current UTC timestamp; republishing an `unpublished` course keeps the original `published_at` or sets it if null.
 
@@ -65,12 +73,13 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | `POST` | `/api/courses/{course_id}/leave` | `signed in` | Nothing | 200 `EnrolmentOut` (`status` becomes `left`) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled`, `course_already_completed` |
 | `PATCH` | `/api/courses/{course_id}/enrolment` | `signed in` | Body `EnrolmentUpdate` | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled`; 422 `validation_error`, `lesson_not_in_course` |
 | `GET` | `/api/lessons/{lesson_id}` | `signed in` | Nothing | 200 `LessonDetailOut`, read only | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled` |
+| `GET` | `/api/materials/{material_id}/file` | `signed in` | Nothing | 200, the file bytes with `Content-Disposition: attachment` and the original name | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found` (no such material, a hidden course, or a material that is not a file); 409 `not_enrolled` |
 | `POST` | `/api/lessons/{lesson_id}/complete` | `signed in` | Nothing | 200 `EnrolmentOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`; 404 `not_found`; 409 `not_enrolled` |
 
 ### Enrolment and lesson order rules
 
 1. **Single enrolment row per learner and course:** `enrolments` has a unique constraint on `(user_id, course_id)`. Calling `POST /api/courses/{course_id}/enrol` for the first time inserts a row with `status = "active"`, `enrolled_at = now()`, and `last_lesson_id` pointing at the first lesson of the course (ordered by `chapter.position, lesson.position`, or `null` if none). Calling `POST /api/courses/{course_id}/leave` sets `status = "left"` while keeping all `lesson_progress` rows. Calling `enrol` again after leaving sets `status` back to `"active"` (or `"completed"` if every lesson in the course is already completed) and keeps the saved progress and `last_lesson_id`. Calling `enrol` when `status` is already `"active"` or `"completed"` returns `409 already_enrolled`.
-2. **Ordered content, not locked content:** the brief asks for "content in order" (section 4.3). The API reads that as content that is arranged in order, not content that is locked until the previous lesson is done, because the proposal has no such rule. Lessons are ordered by `(chapter.position, lesson.position)`; `LessonDetailOut` carries `prev_lesson_id` and `next_lesson_id` for the previous and next buttons, and the syllabus in `CourseDetailOut` is listed in the same order. A learner whose enrolment is `active` or `completed` may open any lesson of the course and mark any lesson complete, in any order. Anyone not enrolled gets `409 not_enrolled` on the lesson routes, including a learner whose enrolment is `left`. The owning instructor and any administrator may read any lesson without enrolling, to preview it.
+2. **Ordered content, not locked content:** the brief asks for "content in order" (section 4.3). The API reads that as content that is arranged in order, not content that is locked until the previous lesson is done, because the proposal has no such rule. Lessons are ordered by `(chapter.position, lesson.position)`; `LessonDetailOut` carries `prev_lesson_id` and `next_lesson_id` for the previous and next buttons, and the syllabus in `CourseDetailOut` is listed in the same order. A learner whose enrolment is `active` or `completed` may open any lesson of the course and mark any lesson complete, in any order. Anyone not enrolled gets `409 not_enrolled` on the lesson routes and on file downloads, including a learner whose enrolment is `left`. The owning instructor and any administrator may read any lesson without enrolling, to preview it.
 3. **Resume position (`last_lesson_id`):** exactly two things write this column. `enrol` sets it to the first lesson, and `PATCH /api/courses/{course_id}/enrolment` sets it to the lesson in the body, which must belong to the course (`422 lesson_not_in_course` otherwise). The frontend calls the `PATCH` when the learner opens a lesson. `GET /api/lessons/{lesson_id}` never writes, so a preview by an instructor or a browser prefetch cannot move a learner's place. `POST /api/lessons/{lesson_id}/complete` does not move it either.
 4. **Completing a lesson:** `POST /api/lessons/{lesson_id}/complete` records `(enrolment_id, lesson_id)` in `lesson_progress`, and does nothing if the row exists, so calling it twice is safe.
 5. **Course completion:** when that call leaves every lesson of the course present in `lesson_progress`, the API sets `enrolments.status = "completed"` and `enrolments.completed_at = now()` in the same transaction. The frontend uses `status == "completed"` on the returned `EnrolmentOut` to open the course completion screen and request post-course recommendations.
@@ -237,7 +246,7 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | `position` | integer | no | |
 | `title` | string | no | |
 | `summary` | string | no | |
-| `material_kinds` | list of `text` or `video` | no | Distinct material kinds in the lesson so the syllabus can show icons without loading full bodies |
+| `material_kinds` | list of `text`, `video` or `file` | no | Distinct material kinds in the lesson so the syllabus can show icons without loading full bodies |
 
 `LessonDetailOut`
 
@@ -258,7 +267,7 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `position` | integer | no | `>= 1`, unique within the lesson |
-| `kind` | `text` or `video` | no | |
+| `kind` | `text` or `video` | no | `file` is refused here, see [File materials](#file-materials) |
 | `title` | string | no | 1 to 200 characters after trimming spaces |
 | `body` | string | yes | Markdown content; required and non-empty when `kind == "text"`, must be `null` when `kind == "video"` |
 | `url` | string | yes | Video URL (max 500 characters); required when `kind == "video"`, must be `null` when `kind == "text"` |
@@ -268,7 +277,7 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | Field | Type | Null | Notes |
 |---|---|---|---|
 | `position` | integer | yes | Optional, `>= 1` |
-| `kind` | `text` or `video` | yes | Optional |
+| `kind` | `text` or `video` | yes | Optional. A `file` material keeps `file` |
 | `title` | string | yes | Optional, 1 to 200 characters |
 | `body` | string | yes | Optional; validated against the resulting `kind` |
 | `url` | string | yes | Optional; validated against the resulting `kind` |
@@ -280,10 +289,11 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | `id` | integer | no | |
 | `lesson_id` | integer | no | |
 | `position` | integer | no | |
-| `kind` | `text` or `video` | no | |
+| `kind` | `text`, `video` or `file` | no | |
 | `title` | string | no | |
-| `body` | string | yes | Present when `kind == "text"`, `null` when `kind == "video"` |
-| `url` | string | yes | Present when `kind == "video"`, `null` when `kind == "text"` |
+| `body` | string | yes | Present when `kind == "text"`, otherwise `null` |
+| `url` | string | yes | Present when `kind == "video"`, otherwise `null` |
+| `file_name` | string | yes | Original file name when `kind == "file"`, otherwise `null`. The bytes come from `GET /api/materials/{id}/file` |
 
 `EnrolmentOut`
 
