@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useAuth } from './auth'
 import { Button } from './components'
 import { ApiError, errorMessage, useMockAuth } from './api'
 import { Link, useRouter } from './router'
+import { fetchNotifications, markNotificationRead, type Notification } from './services/interactionService'
+import { LessonDiscussion } from './components/LessonDiscussion'
 import {
   completeLesson, enrolInCourse, fetchAssessment, fetchAssessments, fetchCatalog, fetchCompletedQuizIds,
-  fetchCourse, fetchEnrolment, fetchInProgressAttempt, fetchLesson, fetchMyEnrolments, fetchRecommendations, fetchTopics,
-  saveAttemptAnswers, startAttempt, submitAttempt, updateLastLesson,
+  fetchAssignmentAttempt, fetchCourse, fetchEnrolment, fetchInProgressAttempt, fetchLesson, fetchMyEnrolments, fetchRecommendations, fetchTopics,
+  saveAttemptAnswers, simulateAssignmentGrade, startAssignmentAttempt, startAttempt, submitAssignmentAttempt, submitAttempt, updateLastLesson, uploadAssignmentFile,
   type Assessment, type AssessmentSummary, type Attempt, type Course, type CourseDetail, type Enrolment, type LessonDetail,
   type Recommendation, type Topic,
 } from './learnerData'
@@ -25,10 +27,83 @@ function LearnerLayout({ children }: { children: ReactNode }) {
         <Link className={activePage === 'catalog' ? styles.activeNav : ''} to="/catalog">Course Catalog</Link>
         <Link className={activePage === 'learning' ? styles.activeNav : ''} to="/my-learning">My learning</Link>
       </nav>
-      <div className={styles.profile}><span className={styles.avatar}>{(user?.full_name ?? 'L').slice(0, 1).toUpperCase()}</span><span className={styles.profileName}>{user?.full_name ?? 'Learner'}</span><button className={styles.signOut} type="button" onClick={() => { signOut(); navigate('/') }}>Sign out</button></div>
+      <div className={styles.profile}><NotificationCenter navigate={navigate} /><span className={styles.avatar}>{(user?.full_name ?? 'L').slice(0, 1).toUpperCase()}</span><span className={styles.profileName}>{user?.full_name ?? 'Learner'}</span><button className={styles.signOut} type="button" onClick={() => { signOut(); navigate('/') }}>Sign out</button></div>
     </header>
     <main className={styles.main}>{children}</main>
     <footer className={styles.footer}>CO3103 · Group 6 <span>Learn at your own pace</span></footer>
+  </div>
+}
+
+function NotificationCenter({ navigate }: { navigate: (to: string) => void }) {
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [notifications, setNotifications] = useState<Notification[]>([])
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    fetchNotifications(1, 1, true).then((page) => { if (active) setUnreadCount(page.total) }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [open])
+
+  async function toggle() {
+    const nextOpen = !open
+    setOpen(nextOpen)
+    if (!nextOpen) return
+    setLoading(true)
+    setError('')
+    try {
+      const page = await fetchNotifications(1, 20)
+      const unread = await fetchNotifications(1, 1, true)
+      setNotifications(page.items)
+      setUnreadCount(unread.total)
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not load notifications.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function openNotification(notification: Notification) {
+    setError('')
+    try {
+      if (notification.read_at === null) {
+        const updated = await markNotificationRead(notification.id)
+        setNotifications((items) => items.map((item) => item.id === updated.id ? updated : item))
+        setUnreadCount((count) => Math.max(0, count - 1))
+      }
+      setOpen(false)
+      if (notification.link?.startsWith('/') && !notification.link.startsWith('//')) navigate(notification.link)
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not mark this notification as read.'))
+    }
+  }
+
+  return <div className={styles.notificationCenter}>
+    <button className={styles.notificationTrigger} type="button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={open} aria-controls={open ? 'learner-notification-list' : undefined} onClick={() => void toggle()}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></svg>
+      <span className={styles.notificationWord}>Notifications</span>
+      {unreadCount > 0 && <span className={styles.notificationBadge}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
+    </button>
+    {open && <section className={styles.notificationPopover} id="learner-notification-list" aria-label="Notifications">
+      <div className={styles.notificationPopoverHeader}><h2>Notifications</h2><span>{unreadCount} unread</span></div>
+      {error && <p className={styles.notificationError} role="alert">{error}</p>}
+      {loading ? <p className={styles.notificationEmpty}>Loading notifications…</p> : notifications.length ? <ul className={styles.notificationList}>{notifications.map((item) => <li key={item.id}>
+        <button type="button" className={`${styles.notificationItem} ${item.read_at === null ? styles.notificationUnread : ''}`} onClick={() => void openNotification(item)}>
+          <span className={styles.notificationItemTitle}>{item.title}{item.read_at === null && <span className={styles.unreadDot} aria-label="Unread" />}</span>
+          {item.body && <span className={styles.notificationBody}>{item.body}</span>}
+          <time dateTime={item.created_at}>{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.created_at))}</time>
+        </button>
+      </li>)}</ul> : <p className={styles.notificationEmpty}>You’re all caught up.</p>}
+    </section>}
   </div>
 }
 
@@ -192,6 +267,19 @@ function CourseScreen({ courseId }: { courseId: number }) {
     { id: 'curriculum' as const, label: 'Curriculum' },
     { id: 'prerequisites' as const, label: 'Prerequisites' },
   ]
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const currentIndex = tabItems.findIndex((tab) => tab.id === activeTab)
+    let nextIndex = currentIndex
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabItems.length
+    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabItems.length) % tabItems.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = tabItems.length - 1
+    else return
+    event.preventDefault()
+    const nextTab = tabItems[nextIndex]
+    setActiveTab(nextTab.id)
+    document.getElementById(`course-tab-${nextTab.id}`)?.focus()
+  }
   return <LearnerLayout><div className={styles.courseDetailPage}>
     <div className={styles.breadcrumbs} aria-label="Breadcrumb"><Link to="/catalog">Course catalog</Link><span>/</span>{taughtTopics[0] ? <><span>{taughtTopics[0].name}</span><span>/</span></> : null}<span>{course?.title ?? 'Course details'}</span></div>
     {loading ? <div className={styles.loadingPanel}>Loading course details…</div> : error && !course ? <ErrorNotice message={error} onRetry={() => setReload((value) => value + 1)} /> : course && <div className={styles.courseDetailGrid}>
@@ -203,7 +291,7 @@ function CourseScreen({ courseId }: { courseId: number }) {
           <p className={styles.courseFacts}>{moduleCount} {moduleCount === 1 ? 'module' : 'modules'} <i /> {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} <i /> Instructor: {course.instructor_name}</p>
         </section>
         <div className={styles.courseTabs} role="tablist" aria-label="Course information">
-          {tabItems.map((tab) => <button key={tab.id} id={`course-tab-${tab.id}`} type="button" role="tab" aria-selected={activeTab === tab.id} aria-controls={`course-panel-${tab.id}`} className={activeTab === tab.id ? styles.courseTabActive : ''} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
+          {tabItems.map((tab) => <button key={tab.id} id={`course-tab-${tab.id}`} type="button" role="tab" tabIndex={activeTab === tab.id ? 0 : -1} aria-selected={activeTab === tab.id} aria-controls={`course-panel-${tab.id}`} className={activeTab === tab.id ? styles.courseTabActive : ''} onClick={() => setActiveTab(tab.id)} onKeyDown={handleTabKeyDown}>{tab.label}</button>)}
         </div>
         {activeTab === 'overview' && <section id="course-panel-overview" className={styles.courseTabPanel} role="tabpanel" aria-labelledby="course-tab-overview">
           <div className={styles.courseSectionHeading}><div><p className={styles.eyebrow}>COURSE DETAILS</p><h2>Overview</h2></div></div>
@@ -222,15 +310,15 @@ function CourseScreen({ courseId }: { courseId: number }) {
                 <span className={styles.moduleHeading}><span className={styles.modulePosition}>Module {chapter.position}</span><strong>{chapter.title}</strong></span>
                 <span className={styles.moduleCount}>{enrolment ? `${chapterCompleted} of ${chapter.lessons.length} complete` : `${chapter.lessons.length} ${chapter.lessons.length === 1 ? 'lesson' : 'lessons'}`} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></span>
               </button>
-              {!expanded && chapter.lessons.length > 0 && <p className={styles.modulePreview}>{chapter.lessons.map((lesson) => lesson.title).join(' · ')}</p>}
-              {expanded && <div className={styles.moduleLessons} id={`chapter-${chapter.id}-lessons`}>
+              {!expanded && chapter.lessons.length > 0 && <ul className={styles.modulePreview} aria-label={`Lessons in ${chapter.title}`}>{chapter.lessons.map((lesson) => <li key={lesson.id}>{lesson.title}</li>)}</ul>}
+              <div className={styles.moduleLessons} id={`chapter-${chapter.id}-lessons`} hidden={!expanded}>
                 {chapter.lessons.map((lesson) => <button type="button" className={styles.moduleLesson} key={lesson.id} disabled={!enrolment} aria-label={`Open lesson ${lesson.title}`} onClick={() => navigate(`/courses/${course.id}/lessons/${lesson.id}`)}>
                   <span className={styles.moduleLessonIcon} aria-hidden="true">{completedLessonIds.has(lesson.id) ? '✓' : '○'}</span>
                   <div><strong>{lesson.title}</strong><p>{lesson.summary}</p></div>
                   <span className={styles.materialKinds}>{lesson.material_kinds.length ? lesson.material_kinds.join(' · ') : 'Lesson'}</span>
                 </button>)}
                 {chapter.lessons.length === 0 && <p className={styles.courseEmptyText}>No lessons in this module yet.</p>}
-              </div>}
+              </div>
             </article>
           })}</div>}
         </section>}
@@ -389,7 +477,7 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
         </section>)}
         <section className={styles.courseQuizSection}>
           <h3>Quizzes</h3>
-          {assessments.map((quiz) => {
+          {assessments.filter((item) => item.kind === 'quiz').map((quiz) => {
             const chapterTitle = course?.chapters.find((chapter) => chapter.id === quiz.chapter_id)?.title
             const quizDetails = [
               quiz.due_at ? `Due ${new Date(quiz.due_at).toLocaleDateString()}` : 'No due date',
@@ -398,7 +486,12 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
             const completed = completedQuizIds.includes(quiz.id)
             return <Link className={styles.outlineQuiz} key={quiz.id} to={`/courses/${courseId}/quiz/${quiz.id}`}><span aria-hidden="true">✦</span><span className={styles.outlineQuizText}><strong>{quiz.title}</strong><small>{quiz.chapter_id === null ? 'Course-wide' : chapterTitle ?? 'Chapter quiz'}</small><small className={styles.outlineQuizDetails}>{quizDetails}</small>{completed && <small className={styles.quizDone}>✓ Completed</small>}</span></Link>
           })}
-          {assessments.length === 0 && !assessmentError && <p className={styles.noQuizText}>No published quizzes in this course yet.</p>}
+          {assessments.every((item) => item.kind !== 'quiz') && !assessmentError && <p className={styles.noQuizText}>No published quizzes in this course yet.</p>}
+        </section>
+        <section className={styles.courseQuizSection}>
+          <h3>Assignments</h3>
+          {assessments.filter((item) => item.kind === 'assignment').map((assignment) => <Link className={styles.outlineQuiz} key={assignment.id} to={`/courses/${courseId}/assignments/${assignment.id}`}><span aria-hidden="true">↥</span><span className={styles.outlineQuizText}><strong>{assignment.title}</strong><small>{assignment.chapter_id === null ? 'Course-wide' : course?.chapters.find((chapter) => chapter.id === assignment.chapter_id)?.title ?? 'Module assignment'}</small><small className={styles.outlineQuizDetails}>{assignment.due_at ? `Due ${new Date(assignment.due_at).toLocaleDateString()}` : 'No due date'}</small></span></Link>)}
+          {assessments.every((item) => item.kind !== 'assignment') && !assessmentError && <p className={styles.noQuizText}>No published assignments in this course yet.</p>}
         </section>
         {assessmentError && <ErrorNotice message={assessmentError} onRetry={() => setAssessmentRefresh((value) => value + 1)} />}
       </aside>
@@ -416,8 +509,101 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
             <Button variant="secondary" disabled={!lesson.prev_lesson_id} onClick={() => lesson.prev_lesson_id && navigate(`/courses/${courseId}/lessons/${lesson.prev_lesson_id}`)}>← Previous lesson</Button>
             <Button disabled={busy || !enrolment} onClick={markComplete}>{busy ? 'Saving progress…' : enrolment?.completed_lesson_ids.includes(lesson.id) ? nextId ? 'Continue learning →' : useMockAuth ? 'View course completion →' : 'Back to course →' : nextId ? 'Mark complete & continue →' : 'Complete course'}</Button>
           </div>
+          <LessonDiscussion lessonId={lesson.id} />
         </> : <div className={styles.loadingPanel}>Loading lesson…</div>}
       </article></div>}
+  </LearnerLayout>
+}
+
+function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assessmentId: number }) {
+  const { navigate } = useRouter()
+  const [assessment, setAssessment] = useState<Assessment | null>(null)
+  const [attempt, setAttempt] = useState<Attempt | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setAssessment(null)
+    setAttempt(null)
+    setFile(null)
+    setError('')
+    fetchAssessment(assessmentId, courseId).then(async (item) => {
+      if (item.kind !== 'assignment') throw new Error('This activity is not an assignment.')
+      const current = await fetchAssignmentAttempt(assessmentId, courseId)
+      if (active) { setAssessment(item); setAttempt(current) }
+    }).catch((cause: unknown) => { if (active) setError(errorMessage(cause, 'Could not load this assignment.')) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [assessmentId, courseId])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!assessment || busy) return
+    if (!file && !attempt?.file_key) { setError('Choose a file before submitting.'); return }
+    setBusy(true)
+    setError('')
+    try {
+      let current = attempt ?? await startAssignmentAttempt(assessment)
+      if (file) current = await uploadAssignmentFile(current.id, file)
+      setAttempt(current)
+      const submitted = await submitAssignmentAttempt(current.id)
+      setAttempt(submitted)
+      setFile(null)
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not submit your assignment.'))
+    } finally { setBusy(false) }
+  }
+
+  async function previewGrade() {
+    if (!assessment || busy) return
+    setBusy(true)
+    setError('')
+    try { setAttempt(await simulateAssignmentGrade(assessment.id)) }
+    catch (cause) { setError(errorMessage(cause, 'Could not load the demo grade.')) }
+    finally { setBusy(false) }
+  }
+
+  async function refreshAttempt() {
+    setBusy(true)
+    setError('')
+    try { setAttempt(await fetchAssignmentAttempt(assessmentId, courseId)) }
+    catch (cause) { setError(errorMessage(cause, 'Could not refresh the submission status.')) }
+    finally { setBusy(false) }
+  }
+
+  const fileName = attempt?.file_key?.split('/').at(-1) ?? ''
+  return <LearnerLayout>
+    <div className={styles.breadcrumbs}><Link to="/my-learning">My learning</Link><span>/</span><Link to={`/courses/${courseId}`}>{`Course ${courseId}`}</Link><span>/</span><span>Assignment</span></div>
+    {loading ? <div className={styles.loadingPanel}>Loading assignment…</div> : error && !assessment ? <ErrorNotice message={error} /> : assessment && <section className={styles.assignmentPage}>
+      <p className={styles.eyebrow}>COURSE ASSIGNMENT</p>
+      <h1>{assessment.title}</h1>
+      <p className={styles.assignmentInstructions}>{assessment.instructions || 'Upload your work as a file. Your instructor will review the submission and provide a score and feedback.'}</p>
+      <div className={styles.assignmentMeta}><span>{assessment.due_at ? `Due ${new Date(assessment.due_at).toLocaleString()}` : 'No due date'}</span><span>{attempt ? `Attempt started ${new Date(attempt.started_at).toLocaleDateString()}` : 'Not submitted'}</span></div>
+      {error && <ErrorNotice message={error} />}
+      {attempt?.status === 'graded' ? <section className={styles.assignmentResult} aria-labelledby="assignment-result-title">
+        <div className={styles.assignmentResultHeading}><div><p className={styles.eyebrow}>GRADED</p><h2 id="assignment-result-title">Your result</h2></div><strong>{attempt.score ?? '—'}{attempt.max_score !== null ? ` / ${attempt.max_score}` : ''}</strong></div>
+        {attempt.feedback && <div className={styles.assignmentFeedback}><h3>Instructor feedback</h3><p>{attempt.feedback}</p></div>}
+        {fileName && <p className={styles.assignmentSubmittedFile}>Submitted file: <strong>{fileName}</strong></p>}
+      </section> : attempt?.status === 'submitted' ? <section className={styles.assignmentSubmitted} aria-live="polite">
+        <span className={styles.assignmentStatus}>Submitted · Awaiting grading</span>
+        {attempt.submitted_at && <p>Submitted {new Date(attempt.submitted_at).toLocaleString()}</p>}
+        {fileName && <p>File: <strong>{fileName}</strong></p>}
+        <button type="button" disabled={busy} onClick={() => void refreshAttempt()}>{busy ? 'Refreshing…' : 'Refresh status'}</button>
+        {useMockAuth && <button type="button" disabled={busy} onClick={() => void previewGrade()}>{busy ? 'Loading…' : 'Preview a graded result'}</button>}
+      </section> : <form className={styles.assignmentUpload} onSubmit={(event) => void submit(event)}>
+        <label htmlFor="assignment-file">Choose a file</label>
+        <input id="assignment-file" type="file" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError('') }} disabled={busy} />
+        {file && <p className={styles.selectedFile}>Selected: <strong>{file.name}</strong> · {(file.size / 1024).toFixed(1)} KB</p>}
+        {!file && attempt?.file_key && <p className={styles.selectedFile}>Uploaded: <strong>{fileName}</strong></p>}
+        <button type="submit" disabled={busy || (!file && !attempt?.file_key)}>{busy ? 'Submitting…' : 'Submit assignment'}</button>
+        <p className={styles.assignmentHint}>After submission, you can check the status here. Scores and feedback appear when your instructor grades the work.</p>
+      </form>}
+      <div className={styles.assignmentActions}><Button variant="secondary" onClick={() => navigate(`/courses/${courseId}`)}>Back to course</Button></div>
+    </section>}
   </LearnerLayout>
 }
 
@@ -666,6 +852,8 @@ export default function LearnerScreens() {
   if (lesson) return <LessonScreen courseId={Number(lesson[1])} lessonId={Number(lesson[2])} />
   const quiz = /^\/courses\/(\d+)\/quiz\/(\d+)$/.exec(pathname)
   if (quiz) return <QuizScreen courseId={Number(quiz[1])} assessmentId={Number(quiz[2])} />
+  const assignment = /^\/courses\/(\d+)\/assignments\/(\d+)$/.exec(pathname)
+  if (assignment) return <AssignmentScreen courseId={Number(assignment[1])} assessmentId={Number(assignment[2])} />
   const course = /^\/courses\/(\d+)$/.exec(pathname)
   if (course) return <CourseScreen courseId={Number(course[1])} />
   return <LearnerLayout><div className={styles.emptyState}><h1>Page not found</h1><Link to="/catalog">Return to course catalog</Link></div></LearnerLayout>

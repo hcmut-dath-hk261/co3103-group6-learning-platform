@@ -68,10 +68,10 @@ const correctAnswers: Record<number, { ids: number[]; explanation: string }> = {
   9202: { ids: [9221], explanation: 'A function without an explicit return evaluates to undefined.' },
 }
 const localKey = 'co3103.learner.local'
-type LocalState = { enrolments: Enrolment[]; assessments: Record<number, number[]>; completed_assessment_ids: number[] }
+type LocalState = { enrolments: Enrolment[]; assessments: Record<number, number[]>; completed_assessment_ids: number[]; assignment_attempts: Record<number, Attempt> }
 function readLocal(): LocalState {
-  try { return { enrolments: [], assessments: {}, completed_assessment_ids: [], ...(JSON.parse(localStorage.getItem(localKey) ?? '{}') as Partial<LocalState>) } }
-  catch { return { enrolments: [], assessments: {}, completed_assessment_ids: [] } }
+  try { return { enrolments: [], assessments: {}, completed_assessment_ids: [], assignment_attempts: {}, ...(JSON.parse(localStorage.getItem(localKey) ?? '{}') as Partial<LocalState>) } }
+  catch { return { enrolments: [], assessments: {}, completed_assessment_ids: [], assignment_attempts: {} } }
 }
 function saveLocal(state: LocalState) { localStorage.setItem(localKey, JSON.stringify(state)) }
 function allLessons(course: CourseDetail) { return course.chapters.flatMap((chapter) => chapter.lessons) }
@@ -172,11 +172,72 @@ function demoAssessment(courseId: number): Assessment {
   const course = demoCourses.find((item) => item.id === courseId)
   return demoAssessments[courseId] ?? { ...demoAssessments[2], id: 9000 + courseId, course_id: courseId, chapter_id: course?.chapters[0]?.id ?? null, questions: demoAssessments[2].questions.map((question) => ({ ...question, id: question.id + courseId * 10, assessment_id: 9000 + courseId, options: question.options.map((option) => ({ ...option, id: option.id + courseId * 10 })), topic_ids: [] })) }
 }
+function demoAssignment(courseId: number): Assessment {
+  const course = demoCourses.find((item) => item.id === courseId)
+  return { id: 9900 + courseId, course_id: courseId, chapter_id: course?.chapters[0]?.id ?? null, kind: 'assignment', title: 'Mini project submission', instructions: 'Upload one file with your solution. Your instructor will review it and leave a score and feedback.', due_at: null, max_attempts: null, is_published: true, created_at: now, updated_at: now, questions: [] }
+}
 export async function fetchAssessments(courseId: number): Promise<AssessmentSummary[]> {
-  return withFallback<AssessmentSummary[]>(`/api/courses/${courseId}/assessments`, {}, () => [demoAssessment(courseId)])
+  return withFallback<AssessmentSummary[]>(`/api/courses/${courseId}/assessments`, {}, () => [demoAssessment(courseId), demoAssignment(courseId)])
 }
 export async function fetchAssessment(id: number, courseId: number) {
   return withFallback<Assessment>(`/api/assessments/${id}`, {}, () => demoAssessment(courseId))
+}
+export async function fetchAssignmentAttempt(assessmentId: number, courseId: number): Promise<Attempt | null> {
+  if (useMockAuth) return readLocal().assignment_attempts[assessmentId] ?? null
+  const page = await request<Page<Attempt>>(`/api/me/attempts?course_id=${courseId}&page=1&page_size=100`)
+  const attempt = page.items.find((item) => item.assessment_id === assessmentId)
+  return attempt ? request<Attempt>(`/api/attempts/${attempt.id}`) : null
+}
+export async function startAssignmentAttempt(assessment: Assessment): Promise<Attempt> {
+  if (!useMockAuth) {
+    const attempt = await request<Omit<Attempt, 'answers'>>(`/api/assessments/${assessment.id}/attempts`, { method: 'POST' })
+    return { ...attempt, answers: [] }
+  }
+  const existing = readLocal().assignment_attempts[assessment.id]
+  if (existing) return existing
+  const attempt: Attempt = { id: Date.now(), assessment_id: assessment.id, user_id: userId(), status: 'in_progress', started_at: new Date().toISOString(), submitted_at: null, score: null, max_score: null, file_key: null, feedback: null, graded_by_id: null, graded_at: null, answers: [] }
+  const state = readLocal()
+  state.assignment_attempts[assessment.id] = attempt
+  saveLocal(state)
+  return attempt
+}
+export async function uploadAssignmentFile(attemptId: number, file: File): Promise<Attempt> {
+  if (!useMockAuth) {
+    const form = new FormData()
+    form.append('file', file)
+    const updated = await request<Omit<Attempt, 'answers'>>(`/api/attempts/${attemptId}/file`, { method: 'POST', body: form })
+    return { ...updated, answers: [] }
+  }
+  const state = readLocal()
+  const entry = Object.entries(state.assignment_attempts).find(([, attempt]) => attempt.id === attemptId)
+  if (!entry) throw new ApiError('Assignment attempt not found.', 'not_found', undefined, 404)
+  const [assessmentId, attempt] = entry
+  const updated = { ...attempt, file_key: `mock-uploads/${attemptId}/${file.name}` }
+  state.assignment_attempts[Number(assessmentId)] = updated
+  saveLocal(state)
+  return updated
+}
+export async function submitAssignmentAttempt(attemptId: number): Promise<Attempt> {
+  if (!useMockAuth) return request<Attempt>(`/api/attempts/${attemptId}/submit`, { method: 'POST' })
+  const state = readLocal()
+  const entry = Object.entries(state.assignment_attempts).find(([, attempt]) => attempt.id === attemptId)
+  if (!entry) throw new ApiError('Assignment attempt not found.', 'not_found', undefined, 404)
+  const [assessmentId, attempt] = entry
+  if (!attempt.file_key) throw new ApiError('Choose a file before submitting.', 'file_required', undefined, 422)
+  const updated: Attempt = { ...attempt, status: 'submitted', submitted_at: new Date().toISOString() }
+  state.assignment_attempts[Number(assessmentId)] = updated
+  saveLocal(state)
+  return updated
+}
+export async function simulateAssignmentGrade(assessmentId: number): Promise<Attempt> {
+  if (!useMockAuth) throw new ApiError('Mock grading is only available in demo mode.', 'not_available')
+  const state = readLocal()
+  const attempt = state.assignment_attempts[assessmentId]
+  if (!attempt || attempt.status !== 'submitted') throw new ApiError('Submit the assignment before grading it.', 'invalid_status', undefined, 409)
+  const updated: Attempt = { ...attempt, status: 'graded', score: 8.5, max_score: 10, feedback: 'Good structure and a clear solution. Add a few edge case checks and explain the choices in your README.', graded_by_id: 3, graded_at: new Date().toISOString() }
+  state.assignment_attempts[assessmentId] = updated
+  saveLocal(state)
+  return updated
 }
 export async function startAttempt(assessment: Assessment) {
   return withFallback<{ id: number; assessment_id: number; user_id: number; status: 'in_progress'; started_at: string }>(`/api/assessments/${assessment.id}/attempts`, { method: 'POST' }, () => ({ id: Date.now(), assessment_id: assessment.id, user_id: userId(), status: 'in_progress', started_at: new Date().toISOString() }))
