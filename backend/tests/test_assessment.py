@@ -1,11 +1,14 @@
-"""Quiz, lượt làm bài và chấm tự động (#19), chạy trên PostgreSQL thật."""
+"""Quiz, bài nộp file và chấm điểm (#19, #55), chạy trên PostgreSQL thật."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app import storage
+from app.config import settings
 from app.main import app
 from app.models.assessment import (
     Assessment,
@@ -24,6 +27,7 @@ from app.models.courses import (
     Enrolment,
     EnrolmentStatus,
 )
+from app.models.interaction import Notification, NotificationKind
 from app.models.recommender import QuestionTopic, Topic, TopicMastery
 from app.models.users import AccountStatus, Role, User
 from tests.conftest import needs_db
@@ -266,8 +270,30 @@ def test_question_with_unknown_topic_is_rejected(client, world):
         },
         headers=_bearer(world["owner"]),
     )
-    assert response.status_code == 404
-    assert response.json()["error"]["code"] == "topic_not_found"
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "unknown_topic"
+
+
+def test_assessment_with_unknown_chapter_is_rejected(client, world, db_session):
+    other_course = _course(db_session, world["owner"], "other-chapters")
+    foreign_chapter = Chapter(course_id=other_course.id, position=1, title="Other")
+    db_session.add(foreign_chapter)
+    db_session.flush()
+
+    for chapter_id in (999_999_999, foreign_chapter.id):
+        created = client.post(
+            f"/api/courses/{world['course'].id}/assessments",
+            json={"kind": "assignment", "title": "HW", "chapter_id": chapter_id},
+            headers=_bearer(world["owner"]),
+        )
+        updated = client.patch(
+            f"/api/assessments/{world['quiz'].id}",
+            json={"chapter_id": chapter_id},
+            headers=_bearer(world["owner"]),
+        )
+        for response in (created, updated):
+            assert response.status_code == 422
+            assert response.json()["error"]["code"] == "unknown_chapter"
 
 
 def test_question_position_must_be_free(client, world):
@@ -728,3 +754,347 @@ def test_my_attempts_requires_active_user(client, db_session):
     suspended = client.get("/api/me/attempts", headers=_bearer(banned))
     assert suspended.status_code == 403
     assert suspended.json()["error"]["code"] == "account_suspended"
+
+
+# ---------- Nộp file assignment và chấm tay (#55) ----------
+
+
+@pytest.fixture
+def storage_dir(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(settings, "storage_dir", str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture
+def assignment_world(db_session, storage_dir):
+    owner = _user(db_session, "asg-owner", Role.INSTRUCTOR)
+    other_instructor = _user(db_session, "asg-other-inst", Role.INSTRUCTOR)
+    admin = _user(db_session, "asg-admin", Role.ADMIN)
+    course = _course(db_session, owner, "assignments")
+    learner = _user(db_session, "asg-learner")
+    peer = _user(db_session, "asg-peer")
+    _enrol(db_session, learner, course)
+    _enrol(db_session, peer, course)
+    assignment = Assessment(
+        course_id=course.id,
+        kind=AssessmentKind.ASSIGNMENT,
+        title="Mini Project",
+        instructions="Submit a Python script",
+        is_published=True,
+    )
+    db_session.add(assignment)
+    db_session.flush()
+    return {
+        "owner": owner,
+        "other_instructor": other_instructor,
+        "admin": admin,
+        "course": course,
+        "learner": learner,
+        "peer": peer,
+        "assignment": assignment,
+        "storage_dir": storage_dir,
+    }
+
+
+def _start_assignment(client, assignment: Assessment, user: User) -> int:
+    response = client.post(f"/api/assessments/{assignment.id}/attempts", headers=_bearer(user))
+    assert response.status_code == 201, response.json()
+    return response.json()["id"]
+
+
+def _upload_file(client, attempt_id: int, user: User, name="main.py", data=b"print('ok')"):
+    return client.post(
+        f"/api/attempts/{attempt_id}/file",
+        files={"file": (name, data, "application/octet-stream")},
+        headers=_bearer(user),
+    )
+
+
+def test_assignment_upload_replace_submit_download_and_grade(client, db_session, assignment_world):
+    assignment = assignment_world["assignment"]
+    course = assignment_world["course"]
+    learner = assignment_world["learner"]
+    owner = assignment_world["owner"]
+    attempt_id = _start_assignment(client, assignment, learner)
+
+    empty_submit = client.post(f"/api/attempts/{attempt_id}/submit", headers=_bearer(learner))
+    assert (empty_submit.status_code, empty_submit.json()["error"]["code"]) == (
+        409,
+        "file_required",
+    )
+
+    first_upload = _upload_file(client, attempt_id, learner, name="draft.py", data=b"v1")
+    assert first_upload.status_code == 200, first_upload.json()
+    first_body = first_upload.json()
+    assert first_body["file_name"] == "draft.py"
+    assert first_body["file_key"] is not None
+    old_key = first_body["file_key"]
+    assert storage.path_of(old_key).read_bytes() == b"v1"
+
+    replaced = _upload_file(client, attempt_id, learner, name="Bài 1.py", data=b"print('v2')")
+    assert replaced.status_code == 200, replaced.json()
+    replaced_body = replaced.json()
+    assert replaced_body["file_name"] == "Bài 1.py"
+    new_key = replaced_body["file_key"]
+    assert new_key != old_key
+    assert not storage.path_of(old_key).exists()
+    assert storage.path_of(new_key).read_bytes() == b"print('v2')"
+
+    # Trước khi submit vẫn xem và tải được file nháp, sau đó mới chuyển sang submitted.
+    own_download = client.get(f"/api/attempts/{attempt_id}/file", headers=_bearer(learner))
+    assert own_download.status_code == 200
+    assert own_download.content == b"print('v2')"
+    assert "B%C3%A0i%201.py" in own_download.headers["content-disposition"]
+
+    submitted = client.post(f"/api/attempts/{attempt_id}/submit", headers=_bearer(learner))
+    assert submitted.status_code == 200, submitted.json()
+    sub_body = submitted.json()
+    assert sub_body["status"] == "submitted"
+    assert sub_body["submitted_at"] is not None
+    assert sub_body["file_name"] == "Bài 1.py"
+    assert sub_body["answers"] == []
+
+    # Giảng viên chủ khoá lọc danh sách bài nộp theo status và tải file về chấm.
+    submitted_list = client.get(
+        f"/api/assessments/{assignment.id}/attempts?status=submitted", headers=_bearer(owner)
+    ).json()
+    graded_list = client.get(
+        f"/api/assessments/{assignment.id}/attempts?status=graded", headers=_bearer(owner)
+    ).json()
+    assert [a["id"] for a in submitted_list["items"]] == [attempt_id]
+    assert graded_list["items"] == []
+
+    owner_download = client.get(f"/api/attempts/{attempt_id}/file", headers=_bearer(owner))
+    assert owner_download.status_code == 200
+    assert owner_download.content == b"print('v2')"
+
+    graded = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 8.5, "max_score": 10, "feedback": "  Clean implementation  "},
+        headers=_bearer(owner),
+    )
+    assert graded.status_code == 200, graded.json()
+    grade_body = graded.json()
+    assert grade_body["status"] == "graded"
+    assert grade_body["score"] == 8.5
+    assert grade_body["max_score"] == 10.0
+    assert grade_body["feedback"] == "Clean implementation"
+    assert grade_body["graded_by_id"] == owner.id
+    assert grade_body["graded_at"] is not None
+    assert grade_body["file_name"] == "Bài 1.py"
+
+    # Kiểm tra đã commit thật cả điểm chấm lẫn thông báo result.
+    db_session.rollback()
+    saved_attempt = db_session.get(Attempt, attempt_id)
+    assert saved_attempt is not None
+    assert saved_attempt.status == AttemptStatus.GRADED
+    assert float(saved_attempt.score) == 8.5
+    [notice] = db_session.scalars(
+        select(Notification).where(Notification.user_id == learner.id)
+    ).all()
+    assert notice.kind == NotificationKind.RESULT
+    assert notice.title == "Graded: Mini Project"
+    assert notice.body == "Score: 8.5 / 10"
+    assert notice.link == f"/courses/{course.id}/assignments/{assignment.id}"
+
+
+def test_assignment_upload_permission_and_validation_errors(
+    client, db_session, assignment_world, monkeypatch
+):
+    assignment = assignment_world["assignment"]
+    learner = assignment_world["learner"]
+    peer = assignment_world["peer"]
+    owner = assignment_world["owner"]
+    attempt_id = _start_assignment(client, assignment, learner)
+    quiz = _quiz(db_session, assignment_world["course"], title="Quiz for upload check")
+    quiz_attempt_id = _start_assignment(client, quiz, learner)
+
+    unauth = client.post(
+        f"/api/attempts/{attempt_id}/file",
+        files={"file": ("a.py", b"x", "text/plain")},
+    )
+    as_owner = _upload_file(client, attempt_id, owner)
+    as_peer = _upload_file(client, attempt_id, peer)
+    missing = _upload_file(client, 999_999, learner)
+    on_quiz = _upload_file(client, quiz_attempt_id, learner)
+    missing_part = client.post(f"/api/attempts/{attempt_id}/file", headers=_bearer(learner))
+    bad_ext = _upload_file(client, attempt_id, learner, name="script.html", data=b"<script>")
+    empty = _upload_file(client, attempt_id, learner, name="empty.py", data=b"")
+
+    assert unauth.status_code == 401
+    assert (as_owner.status_code, as_owner.json()["error"]["code"]) == (403, "forbidden_role")
+    assert (as_peer.status_code, as_peer.json()["error"]["code"]) == (403, "not_attempt_owner")
+    assert (missing.status_code, missing.json()["error"]["code"]) == (404, "not_found")
+    assert (on_quiz.status_code, on_quiz.json()["error"]["code"]) == (409, "not_an_assignment")
+    assert (missing_part.status_code, missing_part.json()["error"]["code"]) == (
+        422,
+        "validation_error",
+    )
+    assert (bad_ext.status_code, bad_ext.json()["error"]["code"]) == (
+        422,
+        "unsupported_file_type",
+    )
+    assert (empty.status_code, empty.json()["error"]["code"]) == (422, "empty_file")
+    # Chưa có upload hợp lệ nào nên thư mục storage vẫn sạch.
+    assert list(assignment_world["storage_dir"].iterdir()) == []
+
+    # Upload hợp lệ rồi thử upload quá cỡ -> phải giữ lại file cũ.
+    assert _upload_file(client, attempt_id, learner, name="ok.py", data=b"ok").status_code == 200
+    old_key = db_session.get(Attempt, attempt_id).file_key
+    monkeypatch.setattr(settings, "max_upload_bytes", 3)
+    too_big = _upload_file(client, attempt_id, learner, name="big.py", data=b"1234")
+    assert (too_big.status_code, too_big.json()["error"]["code"]) == (413, "file_too_large")
+    assert storage.path_of(old_key).read_bytes() == b"ok"
+
+    # Hết hạn không cho upload tiếp.
+    assignment.due_at = datetime.now(UTC) - timedelta(minutes=1)
+    db_session.flush()
+    late = _upload_file(client, attempt_id, learner, name="late.py", data=b"x")
+    assert (late.status_code, late.json()["error"]["code"]) == (409, "deadline_passed")
+
+    # Đã nộp không cho upload đè.
+    assignment.due_at = None
+    db_session.flush()
+    assert (
+        client.post(f"/api/attempts/{attempt_id}/submit", headers=_bearer(learner)).status_code
+        == 200
+    )
+    after_submit = _upload_file(client, attempt_id, learner, name="after.py", data=b"x")
+    assert (after_submit.status_code, after_submit.json()["error"]["code"]) == (
+        409,
+        "attempt_not_in_progress",
+    )
+
+
+def test_assignment_download_permissions_and_missing_cases(client, assignment_world):
+    assignment = assignment_world["assignment"]
+    learner = assignment_world["learner"]
+    peer = assignment_world["peer"]
+    other_inst = assignment_world["other_instructor"]
+    admin = assignment_world["admin"]
+    attempt_id = _start_assignment(client, assignment, learner)
+
+    no_file = client.get(f"/api/attempts/{attempt_id}/file", headers=_bearer(learner))
+    assert (no_file.status_code, no_file.json()["error"]["code"]) == (404, "not_found")
+
+    assert _upload_file(client, attempt_id, learner, data=b"solution").status_code == 200
+
+    assert client.get(f"/api/attempts/{attempt_id}/file").status_code == 401
+    as_peer = client.get(f"/api/attempts/{attempt_id}/file", headers=_bearer(peer))
+    as_stranger = client.get(f"/api/attempts/{attempt_id}/file", headers=_bearer(other_inst))
+    as_admin = client.get(f"/api/attempts/{attempt_id}/file", headers=_bearer(admin))
+    missing = client.get("/api/attempts/999999/file", headers=_bearer(admin))
+
+    assert (as_peer.status_code, as_peer.json()["error"]["code"]) == (403, "not_attempt_owner")
+    assert (as_stranger.status_code, as_stranger.json()["error"]["code"]) == (
+        403,
+        "not_course_owner",
+    )
+    assert as_admin.status_code == 200 and as_admin.content == b"solution"
+    assert (missing.status_code, missing.json()["error"]["code"]) == (404, "not_found")
+
+
+def test_assignment_grading_permissions_and_edge_cases(client, db_session, assignment_world):
+    assignment = assignment_world["assignment"]
+    learner = assignment_world["learner"]
+    owner = assignment_world["owner"]
+    other_inst = assignment_world["other_instructor"]
+    admin = assignment_world["admin"]
+    attempt_id = _start_assignment(client, assignment, learner)
+
+    quiz = _quiz(db_session, assignment_world["course"], title="Quiz grade check")
+    quiz_attempt_id = _start_assignment(client, quiz, learner)
+    client.post(f"/api/attempts/{quiz_attempt_id}/submit", headers=_bearer(learner))
+
+    on_quiz = client.post(
+        f"/api/attempts/{quiz_attempt_id}/grade",
+        json={"score": 1},
+        headers=_bearer(owner),
+    )
+    not_submitted = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 5},
+        headers=_bearer(owner),
+    )
+    assert (on_quiz.status_code, on_quiz.json()["error"]["code"]) == (409, "not_an_assignment")
+    assert (not_submitted.status_code, not_submitted.json()["error"]["code"]) == (
+        409,
+        "attempt_not_submitted",
+    )
+
+    assert _upload_file(client, attempt_id, learner).status_code == 200
+    assert (
+        client.post(f"/api/attempts/{attempt_id}/submit", headers=_bearer(learner)).status_code
+        == 200
+    )
+
+    # Hết hạn vẫn chấm được bài đã nộp trước hạn.
+    assignment.due_at = datetime.now(UTC) - timedelta(days=1)
+    db_session.flush()
+
+    as_learner = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 9},
+        headers=_bearer(learner),
+    )
+    as_stranger = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 9},
+        headers=_bearer(other_inst),
+    )
+    missing = client.post(
+        "/api/attempts/999999/grade",
+        json={"score": 9},
+        headers=_bearer(owner),
+    )
+    neg_score = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": -1},
+        headers=_bearer(owner),
+    )
+    over_max = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 11, "max_score": 10},
+        headers=_bearer(owner),
+    )
+    zero_max = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 0, "max_score": 0},
+        headers=_bearer(owner),
+    )
+
+    assert (as_learner.status_code, as_learner.json()["error"]["code"]) == (403, "forbidden_role")
+    assert (as_stranger.status_code, as_stranger.json()["error"]["code"]) == (
+        403,
+        "not_course_owner",
+    )
+    assert (missing.status_code, missing.json()["error"]["code"]) == (404, "not_found")
+    assert (neg_score.status_code, neg_score.json()["error"]["code"]) == (422, "validation_error")
+    assert (over_max.status_code, over_max.json()["error"]["code"]) == (422, "validation_error")
+    assert (zero_max.status_code, zero_max.json()["error"]["code"]) == (422, "validation_error")
+
+    # Admin có quyền chấm khi không gửi max_score và feedback toàn khoảng trắng -> lưu null.
+    graded_by_admin = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 9, "feedback": "   "},
+        headers=_bearer(admin),
+    )
+    assert graded_by_admin.status_code == 200, graded_by_admin.json()
+    body = graded_by_admin.json()
+    assert body["score"] == 9.0
+    assert body["max_score"] is None
+    assert body["feedback"] is None
+    assert body["graded_by_id"] == admin.id
+
+    # Chấm lại bài đã chấm phải trả 409 và không tạo thêm thông báo thứ hai.
+    again = client.post(
+        f"/api/attempts/{attempt_id}/grade",
+        json={"score": 10},
+        headers=_bearer(owner),
+    )
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "attempt_not_submitted")
+    notices = db_session.scalars(
+        select(Notification).where(Notification.user_id == learner.id)
+    ).all()
+    assert len(notices) == 1
+    assert notices[0].body == "Score: 9"
