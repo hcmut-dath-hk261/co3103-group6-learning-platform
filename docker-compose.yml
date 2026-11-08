@@ -24,8 +24,12 @@ services:
       SEED_LEARNER_PASSWORD: ${SEED_LEARNER_PASSWORD:-}
       SEED_INSTRUCTOR_PASSWORD: ${SEED_INSTRUCTOR_PASSWORD:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      STORAGE_DIR: /data/files
     ports:
       - "8000:8000"
+    volumes:
+      # File upload qua app/storage.py (#64).
+      - files:/data/files
     depends_on:
       db:
         condition: service_healthy
@@ -39,3 +43,4 @@ services:
 
 volumes:
   pgdata:
+  files:
