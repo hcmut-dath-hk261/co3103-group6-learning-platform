@@ -186,7 +186,9 @@ def list_users(
 
 ## 9. Files
 
-An upload is `multipart/form-data`, with the file in a part named `file` and any other values as form fields. The route passes the bytes to the storage module decided in [`data-model.md`](data-model.md), stores the returned `file_key` on the row, and answers with the row as JSON. A response never contains a path on the server's disk. A download is a `GET` that ends in `/file`, runs the same permission check as reading the row, and answers with the bytes and a `Content-Disposition` header. Whoever writes the first upload route adds the `python-multipart` dependency.
+An upload is `multipart/form-data`, with the file in a part named `file` and any other values as form fields. The route passes the bytes to the storage module decided in [`data-model.md`](data-model.md), stores the returned `file_key` on the row, and answers with the row as JSON. A response never contains a path on the server's disk. A download is a `GET` that ends in `/file`, runs the same permission check as reading the row, and answers with the bytes and a `Content-Disposition` header. `python-multipart` came with the first upload route, the file materials of #64.
+
+The storage module is [`app/storage.py`](../app/storage.py). A route calls `storage.save_upload(file)` with the `UploadFile` and gets the `file_key` back, after its own permission checks, so that a refused request never writes to disk. `storage.download(file_key)` answers a download, and `storage.delete(file_key)` removes the bytes once the database commit has succeeded. `save_upload` enforces the same rules for every route: at most `MAX_UPLOAD_BYTES` (20 MB, `413 file_too_large`), not empty (`422 empty_file`), an extension from its list (`422 unsupported_file_type`). The bytes live under `STORAGE_DIR`, the `files` volume in Docker. A `file_key` is not a path and never appears in a response; the original name does, as `file_name`. Tests point `settings.storage_dir` at a temporary folder, as in [`tests/test_storage.py`](../tests/test_storage.py).
 
 ## 10. Where the code goes
 

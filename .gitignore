@@ -19,6 +19,8 @@ Thumbs.db
 *service-account*.json
 
 # ── Log và file tạm ────────────────────────────
+# File upload khi chạy backend thẳng trên máy, không qua Docker (#64).
+backend/storage/
 *.log
 tmp/
 temp/
