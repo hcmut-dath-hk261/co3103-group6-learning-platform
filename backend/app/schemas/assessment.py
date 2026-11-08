@@ -1,14 +1,16 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from app import storage
 from app.models.assessment import AssessmentKind, AttemptStatus, QuestionKind
 from app.pagination import PageParams
 
 # Khớp cột Numeric(6, 2) của points, score và max_score.
 Points = Annotated[Decimal, Field(gt=0, max_digits=6, decimal_places=2)]
+Score = Annotated[Decimal, Field(ge=0, max_digits=6, decimal_places=2)]
 
 
 class AssessmentCreate(BaseModel):
@@ -126,6 +128,30 @@ class AttemptUpdate(BaseModel):
     answer_ids: list[int]
 
 
+class AttemptGradeIn(BaseModel):
+    score: Score
+    max_score: Points | None = None
+    feedback: str | None = None
+
+    @field_validator("feedback")
+    @classmethod
+    def _clean_feedback(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        return trimmed or None
+
+    @model_validator(mode="after")
+    def _score_within_max(self) -> Self:
+        if self.max_score is not None and self.score > self.max_score:
+            raise ValueError("score must be less than or equal to max_score")
+        return self
+
+
+class AssessmentAttemptListParams(PageParams):
+    status: AttemptStatus | None = None
+
+
 class AttemptListParams(PageParams):
     course_id: int | None = None
     status: AttemptStatus | None = None
@@ -146,6 +172,13 @@ class AttemptOut(BaseModel):
     feedback: str | None
     graded_by_id: int | None
     graded_at: datetime | None
+
+    @computed_field
+    @property
+    def file_name(self) -> str | None:
+        if not self.file_key:
+            return None
+        return storage.file_name(self.file_key) if "/" in self.file_key else self.file_key
 
 
 class MyAttemptOut(AttemptOut):
