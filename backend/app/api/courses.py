@@ -20,6 +20,7 @@ from app.auth import CurrentUser, OptionalUser, require_role
 from app.db import get_session
 from app.errors import ApiError
 from app.models.admin import AuditLog
+from app.models.assessment import Assessment, Attempt, AttemptStatus
 from app.models.courses import (
     Chapter,
     Course,
@@ -36,9 +37,11 @@ from app.models.users import AccountStatus, Role, User
 from app.notifications import notify_new_lesson
 from app.pagination import Page, paginate
 from app.schemas.courses import (
+    AdminCourseListParams,
     ChapterCreate,
     ChapterOut,
     ChapterUpdate,
+    CourseAdminOut,
     CourseCreate,
     CourseDetailOut,
     CourseListParams,
@@ -754,6 +757,96 @@ def list_my_courses(
         stmt = stmt.where(Course.level == params.level)
     page = paginate(session, stmt.order_by(*_MY_COURSE_SORTS[params.sort]), params)
     page["items"] = _course_cards(session, page["items"])
+    return page
+
+
+def _admin_course_rows(session: Session, courses: Sequence[Course]) -> list[CourseAdminOut]:
+    """Gộp thống kê ghi danh, hoàn thành và điểm trung bình lượt đã chấm cho một trang khoá học."""
+    if not courses:
+        return []
+
+    course_ids = [c.id for c in courses]
+    names = _instructor_names(session, {c.instructor_id for c in courses})
+
+    enrolment_rows = session.execute(
+        select(Enrolment.course_id, Enrolment.status, func.count(Enrolment.id))
+        .where(
+            Enrolment.course_id.in_(course_ids),
+            Enrolment.status.in_((EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED)),
+        )
+        .group_by(Enrolment.course_id, Enrolment.status)
+    ).all()
+    counts: dict[tuple[int, EnrolmentStatus], int] = {
+        (cid, status_val): count for cid, status_val, count in enrolment_rows
+    }
+
+    score_rows = session.execute(
+        select(Assessment.course_id, func.avg(Attempt.score))
+        .join(Attempt, Attempt.assessment_id == Assessment.id)
+        .where(
+            Assessment.course_id.in_(course_ids),
+            Attempt.status == AttemptStatus.GRADED,
+            Attempt.score.is_not(None),
+        )
+        .group_by(Assessment.course_id)
+    ).all()
+    avg_scores: dict[int, float] = {
+        cid: round(float(avg_val), 2) for cid, avg_val in score_rows if avg_val is not None
+    }
+
+    result: list[CourseAdminOut] = []
+    for c in courses:
+        active_count = counts.get((c.id, EnrolmentStatus.ACTIVE), 0)
+        completed_count = counts.get((c.id, EnrolmentStatus.COMPLETED), 0)
+        enrolled_count = active_count + completed_count
+        completion_rate = round(completed_count / enrolled_count, 4) if enrolled_count > 0 else 0.0
+        result.append(
+            CourseAdminOut(
+                id=c.id,
+                slug=c.slug,
+                title=c.title,
+                level=c.level,
+                status=c.status,
+                instructor_id=c.instructor_id,
+                instructor_name=names[c.instructor_id],
+                enrolled_count=enrolled_count,
+                completed_count=completed_count,
+                completion_rate=completion_rate,
+                average_score=avg_scores.get(c.id),
+                published_at=c.published_at,
+                created_at=c.created_at,
+                updated_at=c.updated_at,
+            )
+        )
+    return result
+
+
+@router.get(
+    "/admin/courses",
+    response_model=Page[CourseAdminOut],
+    dependencies=[Depends(require_role(Role.ADMIN))],
+)
+def list_admin_courses(
+    session: Annotated[Session, Depends(get_session)],
+    params: Annotated[AdminCourseListParams, Query()],
+) -> dict:
+    stmt = select(Course).order_by(Course.id)
+    if params.q:
+        pattern = _like_pattern(params.q)
+        stmt = stmt.where(
+            or_(
+                Course.title.ilike(pattern, escape="\\"),
+                Course.summary.ilike(pattern, escape="\\"),
+            )
+        )
+    if params.status is not None:
+        stmt = stmt.where(Course.status == params.status)
+    if params.level is not None:
+        stmt = stmt.where(Course.level == params.level)
+    if params.instructor_id is not None:
+        stmt = stmt.where(Course.instructor_id == params.instructor_id)
+    page = paginate(session, stmt, params)
+    page["items"] = _admin_course_rows(session, page["items"])
     return page
 
 
