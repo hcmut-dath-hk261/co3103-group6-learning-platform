@@ -28,8 +28,10 @@ output=$(az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM" --command-id Run
   --query 'value[0].message' -o tsv --scripts "$(cat <<SCRIPT
 set -eu
 # || true: trên máy mới dựng lại chưa có app để dừng, certbot vẫn phải chạy tiếp.
-start='cd /home/dath/app && runuser -u dath -- docker compose start frontend </dev/null || true'
-stop='cd /home/dath/app && runuser -u dath -- docker compose stop frontend </dev/null || true'
+# Hook bắt đầu bằng sh: certbot đòi từ đầu tiên của hook là một chương trình trong PATH, mà cd
+# chỉ là lệnh có sẵn của shell.
+start='sh -c "cd /home/dath/app && runuser -u dath -- docker compose start frontend </dev/null || true"'
+stop='sh -c "cd /home/dath/app && runuser -u dath -- docker compose stop frontend </dev/null || true"'
 if [ -f /etc/letsencrypt/live/$HOST/fullchain.pem ]; then
   echo 'Đã có chứng chỉ, không lấy lại'
 else
