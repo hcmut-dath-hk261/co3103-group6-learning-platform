@@ -1,6 +1,7 @@
 """POST /api/me/recommendations trên dữ liệu seed thật: học viên có mục tiêu luôn nhận đủ 3 khoá."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,14 +10,14 @@ from sqlalchemy import select
 from app.config import settings
 from app.main import app
 from app.models.courses import Course, Enrolment, EnrolmentStatus
-from app.models.recommender import Algorithm, Goal, Recommendation, Topic
+from app.models.recommender import Algorithm, Goal, GoalTopic, Recommendation, Topic, TopicMastery
 from app.models.users import User
 from app.seed import SEED_DIR, _read_csv, seed
 from tests.conftest import needs_db
 
 pytestmark = needs_db
 
-NOW = "2026-10-28T00:00:00+00:00"
+NOW = datetime(2026, 10, 28, tzinfo=UTC)
 GOAL_SLUGS = sorted({row["goal_slug"] for row in _read_csv(SEED_DIR / "goals.csv")})
 
 
@@ -120,46 +121,56 @@ def test_every_reason_names_its_reason_topic(client, seeded, goal_slug):
         assert rows[item["course_id"]].reason == item["reason"]
 
 
-def test_sql_design_goal_fills_up_with_foundation_courses_and_names_the_topic(client, seeded):
-    learner = _new_learner(seeded, "sql-design")
+def _slugs(session, items: list[dict]) -> list[str]:
+    return [_slug(session, i["course_id"]) for i in items]
+
+
+def test_beginner_gets_the_track_course_then_a_survey_course(client, seeded):
+    # Khoá tổng quan dạy sáu topic của mục tiêu với trọng số 0.4, nên với người chưa biết gì nó
+    # vẫn đứng trên khoá lộ trình thứ hai, khoá này còn bị phạt vì thiếu nền python.conditionals.
+    learner = _new_learner(seeded, "python-basics")
 
     items = _call(client, learner)["items"]
 
-    # Bậc 1 chỉ có một khoá. Hai chỗ còn lại là khoá nền của nó, course_id nhỏ trước.
-    assert [_slug(seeded, i["course_id"]) for i in items] == [
-        "sql-database-design",
+    assert _slugs(seeded, items) == [
+        "python-foundations",
+        "python-crash-course",
         "python-loops-functions",
-        "sql-querying",
     ]
-    assert _topic_slug(items[1]) == "python.functions"
-    assert _topic_slug(items[2]) == "sql.dml"
-    assert "Database Design and Performance" in items[1]["reason"]
-    assert "Database Design and Performance" in items[2]["reason"]
 
 
-def test_sql_fundamentals_needs_the_last_tier_after_an_enrolment(client, seeded):
-    learner = _new_learner(seeded, "sql-fundamentals")
-    first = _call(client, learner)
-    assert [_slug(seeded, i["course_id"]) for i in first["items"]] == [
-        "sql-querying",
-        "sql-joins-subqueries",
-        "sql-database-design",
-    ]
-    assert _topic_slug(first["items"][2]) in {"sql.joins", "sql.dml"}
-    seeded.add(
-        Enrolment(
-            user_id=learner.id,
-            course_id=first["items"][0]["course_id"],
-            status=EnrolmentStatus.ACTIVE,
-            enrolled_at=NOW,
-        )
-    )
+def test_learner_missing_one_topic_gets_focused_courses_before_the_survey(client, seeded):
+    # Đã vững mọi topic của mục tiêu trừ python.strings: hai khoá trọng số 1.0 dạy topic đó đứng
+    # trước khoá tổng quan, dù khoá tổng quan cũng dạy nó.
+    learner = _new_learner(seeded, "python-basics")
+    topic_ids = dict(seeded.execute(select(Topic.slug, Topic.id)).all())
+    for topic_id in seeded.scalars(
+        select(GoalTopic.topic_id).where(GoalTopic.goal_id == learner.goal_id)
+    ):
+        mastery = 0.0 if topic_id == topic_ids["python.strings"] else 0.9
+        seeded.add(TopicMastery(user_id=learner.id, topic_id=topic_id, mastery=mastery))
     seeded.flush()
 
     items = _call(client, learner)["items"]
 
-    assert len(items) == 3
-    slugs = [_slug(seeded, i["course_id"]) for i in items]
-    assert slugs[:2] == ["sql-joins-subqueries", "sql-database-design"]
-    # Khoá thứ ba thuộc bậc cuối, lý do là chủ đề đầu tiên khoá dạy.
-    assert slugs[2] not in {"sql-querying", *slugs[:2]}
+    assert _slugs(seeded, items) == [
+        "python-loops-functions",
+        "python-text-files",
+        "python-building-blocks",
+    ]
+    assert {_topic_slug(item) for item in items} == {"python.strings"}
+
+
+def test_sql_design_goal_ranks_focused_courses_above_the_survey(client, seeded):
+    # Khoá tổng quan database-essentials dạy đủ năm topic nhưng nhân 0.4 và thiếu ba topic nền,
+    # nên hai khoá chuyên sâu (mỗi khoá thiếu một topic nền) đứng trên nó.
+    learner = _new_learner(seeded, "sql-design")
+
+    items = _call(client, learner)["items"]
+
+    assert _slugs(seeded, items) == [
+        "sql-database-design",
+        "sql-query-tuning",
+        "sql-transactions-concurrency",
+    ]
+    assert [_topic_slug(item) for item in items] == ["sql.ddl", "sql.indexes", "sql.transactions"]
