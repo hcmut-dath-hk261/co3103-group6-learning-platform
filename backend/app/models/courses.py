@@ -25,6 +25,7 @@ class CourseLevel(enum.StrEnum):
 class MaterialKind(enum.StrEnum):
     TEXT = "text"
     VIDEO = "video"
+    FILE = "file"
 
 
 class EnrolmentStatus(enum.StrEnum):
@@ -76,9 +77,16 @@ class Material(Base):
     position: Mapped[int] = mapped_column(Integer)
     kind: Mapped[MaterialKind] = mapped_column(str_enum(MaterialKind))
     title: Mapped[str] = mapped_column(String(200))
-    # TEXT dùng body (Markdown), VIDEO dùng url. Không tự transcode video (ngoài phạm vi).
+    # TEXT dùng body (Markdown), VIDEO dùng url, FILE dùng file_key. Không tự transcode video
+    # (ngoài phạm vi).
     body: Mapped[str | None] = mapped_column(Text)
     url: Mapped[str | None] = mapped_column(String(500))
+    # Khoá trong kho file của app/storage.py (#64), không phải đường dẫn công khai.
+    file_key: Mapped[str | None] = mapped_column(String(500))
+
+    @property
+    def file_name(self) -> str | None:
+        return self.file_key.split("/", 1)[1] if self.file_key else None
 
 
 class Enrolment(Base):

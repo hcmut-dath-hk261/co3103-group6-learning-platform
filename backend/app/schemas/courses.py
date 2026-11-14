@@ -119,6 +119,8 @@ class MaterialOut(BaseModel):
     title: str
     body: str | None = None
     url: str | None = None
+    # Tên file gốc khi kind là file, tải bytes qua GET /api/materials/{id}/file.
+    file_name: str | None = None
 
 
 class LessonDetailOut(BaseModel):

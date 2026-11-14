@@ -217,7 +217,7 @@ Then read **[CONTRIBUTING.md](CONTRIBUTING.md)**. The three rules in short form:
 
 ## Staging
 
-The latest `main` runs at http://dath261-group6.indonesiacentral.cloudapp.azure.com on an Azure for Students virtual machine, with the same `docker-compose.yml` plus a small override in [`deploy/staging/`](deploy/staging/). The lead redeploys after each merge with one command:
+The latest `main` runs at https://dath261-group6.indonesiacentral.cloudapp.azure.com on an Azure for Students virtual machine, with the same `docker-compose.yml` plus a small override in [`deploy/staging/`](deploy/staging/). The lead redeploys after each merge with one command:
 
 ```bash
 bash deploy/staging/deploy.sh

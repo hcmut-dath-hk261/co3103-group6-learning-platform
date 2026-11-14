@@ -1,8 +1,8 @@
-"""Quiz, lượt làm bài và chấm tự động (#19). Owner: backend assessment và interaction.
+"""Quiz, bài nộp file và chấm điểm (#19, #55). Owner: backend assessment và interaction.
 
-Hợp đồng nằm ở docs/api/assessment.md. File này có phần soạn quiz, làm bài, nộp bài và chấm tự
-động. Chấm tay bài nộp file (`/grade`) và phần tương tác (thảo luận, thông báo, báo cáo vi phạm)
-chưa làm.
+Hợp đồng nằm ở docs/api/assessment.md. File này có phần soạn bài đánh giá, làm bài quiz,
+chấm tự động, nộp/tải file assignment và chấm tay bài nộp file. Phần hỏi đáp nằm ở
+app/api/interaction.py.
 """
 
 from collections import defaultdict
@@ -11,10 +11,12 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import delete, exists, func, select
 from sqlalchemy.orm import Session
 
+from app import storage
 from app.auth import CurrentUser, require_role
 from app.db import get_session
 from app.errors import ApiError
@@ -30,17 +32,21 @@ from app.models.assessment import (
     QuestionOption,
 )
 from app.models.courses import Chapter, Course, CourseStatus, Enrolment, EnrolmentStatus
+from app.models.interaction import NotificationKind
 from app.models.recommender import QuestionTopic, Topic, TopicMastery
 from app.models.users import Role, User
-from app.pagination import Page, PageParams, paginate
+from app.notifications import assessment_link, notify
+from app.pagination import Page, paginate
 from app.recommender.mastery import Answer, MasteryState, update_topic_mastery
 from app.schemas.assessment import (
+    AssessmentAttemptListParams,
     AssessmentCreate,
     AssessmentDetailOut,
     AssessmentOut,
     AssessmentUpdate,
     AttemptAnswerOut,
     AttemptDetailOut,
+    AttemptGradeIn,
     AttemptListParams,
     AttemptOut,
     AttemptUpdate,
@@ -147,7 +153,11 @@ def _check_chapter(session: Session, course: Course, chapter_id: int | None) -> 
         return
     chapter = session.get(Chapter, chapter_id)
     if chapter is None or chapter.course_id != course.id:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "chapter_not_found", "Chapter not in course")
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "unknown_chapter",
+            "Unknown chapter id for this course",
+        )
 
 
 def _deadline_passed(assessment: Assessment) -> bool:
@@ -246,7 +256,7 @@ def _check_topics(session: Session, topic_ids: list[int]) -> None:
     wanted = set(topic_ids)
     found = set(session.scalars(select(Topic.id).where(Topic.id.in_(wanted))))
     if wanted - found:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "topic_not_found", "Unknown topic id")
+        raise ApiError(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown_topic", "Unknown topic id")
 
 
 def _check_position_free(
@@ -567,10 +577,12 @@ def list_attempts(
     assessment_id: int,
     user: CurrentUser,
     session: DbSession,
-    params: Annotated[PageParams, Query()],
+    params: Annotated[AssessmentAttemptListParams, Query()],
 ) -> dict:
     assessment, course = _visible_assessment(session, assessment_id, user)
     stmt = select(Attempt).where(Attempt.assessment_id == assessment.id).order_by(Attempt.id)
+    if params.status is not None:
+        stmt = stmt.where(Attempt.status == params.status)
     if not _manages(user, course):
         if user.role != Role.LEARNER:
             _require_manager(user, course)
@@ -710,12 +722,129 @@ def submit_attempt(attempt_id: int, user: Learner, session: DbSession) -> Attemp
         )
     if _deadline_passed(assessment):
         raise ApiError(status.HTTP_409_CONFLICT, "deadline_passed", "The deadline has passed")
+    if assessment.kind == AssessmentKind.ASSIGNMENT and not attempt.file_key:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "file_required",
+            "Upload a file before submitting this assignment",
+        )
 
     attempt.submitted_at = datetime.now(UTC)
     if assessment.kind == AssessmentKind.QUIZ:
         _update_mastery(session, user.id, _grade(session, attempt))
     else:
-        # Bài nộp file chờ giảng viên chấm tay qua /grade, chưa làm trong #19.
         attempt.status = AttemptStatus.SUBMITTED
+    session.commit()
+    return _attempt_detail(session, attempt)
+
+
+# ---------- Bài nộp file và chấm tay (#55) ----------
+
+
+def _commit_or_drop_file(session: Session, key: str) -> None:
+    try:
+        session.commit()
+    except BaseException:
+        storage.delete(key)
+        raise
+
+
+def _format_score(value: Decimal) -> str:
+    rendered = format(value, "f")
+    if "." in rendered:
+        rendered = rendered.rstrip("0").rstrip(".")
+    return rendered
+
+
+@router.post("/attempts/{attempt_id}/file", response_model=AttemptOut)
+def upload_attempt_file(
+    attempt_id: int,
+    file: UploadFile,
+    user: Learner,
+    session: DbSession,
+) -> Attempt:
+    attempt = _attempt(session, attempt_id, lock=True)
+    _require_attempt_owner(user, attempt)
+    assessment, _ = _assessment(session, attempt.assessment_id)
+    if assessment.kind != AssessmentKind.ASSIGNMENT:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "not_an_assignment",
+            "Only assignment attempts accept file uploads",
+        )
+    if attempt.status != AttemptStatus.IN_PROGRESS:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "attempt_not_in_progress", "Attempt already submitted"
+        )
+    if _deadline_passed(assessment):
+        raise ApiError(status.HTTP_409_CONFLICT, "deadline_passed", "The deadline has passed")
+
+    old_key = attempt.file_key
+    new_key = storage.save_upload(file)
+    attempt.file_key = new_key
+    _commit_or_drop_file(session, new_key)
+    if old_key:
+        storage.delete(old_key)
+    return attempt
+
+
+@router.get("/attempts/{attempt_id}/file", response_class=FileResponse)
+def download_attempt_file(
+    attempt_id: int,
+    user: CurrentUser,
+    session: DbSession,
+) -> FileResponse:
+    attempt = _attempt(session, attempt_id)
+    if user.role == Role.LEARNER:
+        _require_attempt_owner(user, attempt)
+    else:
+        _, course = _assessment(session, attempt.assessment_id)
+        _require_manager(user, course)
+    if attempt.file_key is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Attempt has no file")
+    return storage.download(attempt.file_key)
+
+
+@router.post("/attempts/{attempt_id}/grade", response_model=AttemptDetailOut)
+def grade_attempt(
+    attempt_id: int,
+    body: AttemptGradeIn,
+    user: Authors,
+    session: DbSession,
+) -> AttemptDetailOut:
+    attempt = _attempt(session, attempt_id, lock=True)
+    assessment, course = _assessment(session, attempt.assessment_id)
+    _require_manager(user, course)
+    if assessment.kind != AssessmentKind.ASSIGNMENT:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "not_an_assignment",
+            "Only assignment attempts can be graded manually",
+        )
+    if attempt.status != AttemptStatus.SUBMITTED:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "attempt_not_submitted",
+            "Attempt must be submitted and ungraded before grading",
+        )
+
+    attempt.score = body.score
+    attempt.max_score = body.max_score
+    attempt.feedback = body.feedback
+    attempt.graded_by_id = user.id
+    attempt.graded_at = datetime.now(UTC)
+    attempt.status = AttemptStatus.GRADED
+
+    score_summary = f"Score: {_format_score(body.score)}"
+    if body.max_score is not None:
+        score_summary = f"{score_summary} / {_format_score(body.max_score)}"
+    notify(
+        session,
+        user_id=attempt.user_id,
+        kind=NotificationKind.RESULT,
+        title=f"Graded: {assessment.title}",
+        body=score_summary,
+        link=assessment_link(assessment),
+    )
     session.commit()
     return _attempt_detail(session, attempt)
