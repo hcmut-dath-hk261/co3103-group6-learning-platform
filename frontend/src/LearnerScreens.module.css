@@ -424,6 +424,19 @@
 .enrolledInfo h3 { margin: 8px 0 0; color: #2e3b52; font-size: .85rem; line-height: 1.4; }
 .enrolledInfo .progressTrack { width: 100%; margin: 10px 0; }
 .enrolledInfo > button { min-height: 34px; margin-top: auto; padding: 5px 11px; font-size: .68rem; }
+.weakestTopicCard { margin-top: 15px; padding: 16px; border: 1px solid #e1e7f0; border-radius: 8px; background: #fff; }
+.weakestTopicHeading { display: flex; align-items: center; gap: 10px; }
+.weakestTopicHeading > div { min-width: 0; flex: 1; }
+.weakestTopicHeading .eyebrow { margin-bottom: 3px; font-size: .58rem; }
+.weakestTopicHeading h3 { margin: 0; color: #334159; font-size: .83rem; }
+.masteryModeLabel { flex: 0 0 auto; color: #8390a4; font-size: .54rem; font-weight: 700; letter-spacing: .06em; }
+.weakestTopicList { display: grid; gap: 13px; height: 116px; margin-top: 14px; padding: 0 7px 2px 0; overflow-y: scroll; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c4cede #f3f5f8; }
+.weakestTopicDetails { margin-top: 0; }
+.weakestTopicMeta { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; color: #526078; font-size: .72rem; }
+.weakestTopicMeta strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weakestTopicMeta span { color: #7e8a9e; font-size: .65rem; }
+.weakestTopicDetails .progressTrack { margin-top: 8px; }
+.weakestTopicDetails > p, .weakestTopicMessage { margin: 9px 0 0; color: #7e8a9e; font-size: .66rem; line-height: 1.5; }
 .recommendPanel { padding: 19px; border: 1px solid #e1e7f0; border-radius: 9px; background: linear-gradient(145deg, #fbfcff, #f8faff); }
 .recommendHeading { display: flex; align-items: center; gap: 10px; }
 .recommendIcon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: #315fe8; background: #eaf0ff; }

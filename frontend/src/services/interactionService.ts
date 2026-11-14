@@ -1,4 +1,5 @@
 import { request, useMockAuth } from '../api'
+import type { Page } from '../learnerData'
 
 export type Notification = {
   id: number
@@ -11,7 +12,6 @@ export type Notification = {
   created_at: string
 }
 
-export type Page<T> = { items: T[]; total: number; page: number; page_size: number }
 export type ReportTarget = 'thread' | 'post'
 export type ContentReport = {
   id: number
@@ -115,31 +115,35 @@ function mockThreadsForLesson(lessonId: number): MockThread[] {
   return [seeded]
 }
 
-export async function fetchLessonThreads(lessonId: number): Promise<Thread[]> {
+export async function fetchLessonThreads(lessonId: number, pageNumber = 1, pageSize = 10): Promise<Page<Thread>> {
   if (!useMockAuth) {
-    const page = await request<Page<Thread>>(`/api/lessons/${lessonId}/threads?page=1&page_size=100`)
-    return page.items.filter((thread) => !thread.is_hidden)
+    const page = await request<Page<Thread>>(`/api/lessons/${lessonId}/threads?page=${pageNumber}&page_size=${pageSize}`)
+    return { ...page, items: page.items.filter((thread) => !thread.is_hidden) }
   }
-  return mockThreadsForLesson(lessonId).filter((thread) => !thread.is_hidden)
+  const items = mockThreadsForLesson(lessonId).filter((thread) => !thread.is_hidden)
+  const offset = (pageNumber - 1) * pageSize
+  return { items: items.slice(offset, offset + pageSize), total: items.length, page: pageNumber, page_size: pageSize }
 }
 
-export async function fetchThreadPosts(threadId: number): Promise<DiscussionPost[]> {
+export async function fetchThreadPosts(threadId: number, pageNumber = 1, pageSize = 10): Promise<Page<DiscussionPost>> {
   if (!useMockAuth) {
-    const page = await request<Page<DiscussionPost>>(`/api/threads/${threadId}/posts?page=1&page_size=100`)
-    return page.items.filter((post) => !post.is_hidden)
+    const page = await request<Page<DiscussionPost>>(`/api/threads/${threadId}/posts?page=${pageNumber}&page_size=${pageSize}`)
+    return { ...page, items: page.items.filter((post) => !post.is_hidden) }
   }
   const threads = readList<MockThread>(THREADS_KEY, [])
   const thread = threads.find((item) => item.id === threadId)
-  return (thread?.posts ?? []).filter((post) => !post.is_hidden).sort((left, right) => left.id - right.id)
+  const items = (thread?.posts ?? []).filter((post) => !post.is_hidden).sort((left, right) => left.id - right.id)
+  const offset = (pageNumber - 1) * pageSize
+  return { items: items.slice(offset, offset + pageSize), total: items.length, page: pageNumber, page_size: pageSize }
 }
 
 export async function createLessonThread(lessonId: number, input: { title: string; body: string }): Promise<Thread> {
   if (!useMockAuth) return request<Thread>(`/api/lessons/${lessonId}/threads`, { method: 'POST', body: JSON.stringify(input) })
-  const threads = mockThreadsForLesson(lessonId)
+  mockThreadsForLesson(lessonId)
   const all = readList<MockThread>(THREADS_KEY, [])
   const timestamp = new Date().toISOString()
   const thread: MockThread = { id: Date.now(), lesson_id: lessonId, author_id: 1, author_name: 'You', ...input, is_hidden: false, created_at: timestamp, updated_at: timestamp, posts: [] }
-  localStorage.setItem(THREADS_KEY, JSON.stringify([...all.filter((item) => item.lesson_id !== lessonId || !threads.some((seeded) => seeded.id === item.id)), ...threads, thread]))
+  localStorage.setItem(THREADS_KEY, JSON.stringify([...all, thread]))
   return thread
 }
 

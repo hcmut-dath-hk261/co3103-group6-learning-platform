@@ -32,7 +32,8 @@ export type Attempt = {
 }
 export type Recommendation = { rank: number; course_id: number; title: string; score: number; reason: string; reason_topic: { id: number; slug: string; name: string } }
 export type RecommendationBatch = { batch_id: string; items: Recommendation[] }
-type Page<T> = { items: T[]; page: number; page_size: number; total: number }
+export type TopicMastery = { topic_id: number; slug: string; name: string; mastery: number; answered_count?: number; correct_count?: number }
+export type Page<T> = { items: T[]; page: number; page_size: number; total: number }
 
 const sessionKey = 'co3103.auth.session'
 function userId() { return Number((JSON.parse(localStorage.getItem(sessionKey) ?? 'null') as { user?: Learner } | null)?.user?.id ?? 0) }
@@ -297,4 +298,43 @@ export async function submitAttempt(attemptId: number, assessment: Assessment, s
 }
 export async function fetchRecommendations(): Promise<RecommendationBatch> {
   return withFallback<RecommendationBatch>('/api/me/recommendations', { method: 'POST' }, () => ({ batch_id: 'demo-dashboard-batch', items: demoCourses.slice(2, 5).map((course, index) => ({ rank: index + 1, course_id: course.id, title: course.title, score: Number((0.82 - index * 0.14).toFixed(2)), reason: `Recommended because it will help you build your ${course.topics.find((topic) => topic.role === 'teaches')?.name ?? 'programming'} skills.`, reason_topic: { id: course.topics[0].topic_id, slug: course.topics[0].slug, name: course.topics[0].name } })) }))
+}
+
+export async function fetchMyMastery(useDemoData = useMockAuth): Promise<TopicMastery[]> {
+  const demoMastery: TopicMastery[] = demoTopics.map((topic, index) => ({
+    topic_id: topic.id,
+    slug: topic.slug,
+    name: topic.name,
+    mastery: [0.24, 0.38, 0.51, 0.67, 0.82][index % 5],
+    answered_count: 3,
+    correct_count: [1, 2, 2, 3, 3][index % 5],
+  }))
+  if (useDemoData) return demoMastery
+
+  const response: unknown = await request<unknown>('/api/me/mastery?page=1&page_size=100')
+  const records = Array.isArray(response)
+    ? response
+    : response && typeof response === 'object' && 'items' in response && Array.isArray(response.items)
+      ? response.items
+      : response && typeof response === 'object' && 'masteries' in response && Array.isArray(response.masteries)
+        ? response.masteries
+        : []
+  return records.flatMap((record): TopicMastery[] => {
+    if (!record || typeof record !== 'object') return []
+    const row = record as Record<string, unknown>
+    const nestedTopic = row.topic && typeof row.topic === 'object' ? row.topic as Record<string, unknown> : {}
+    const topicId = Number(nestedTopic.id ?? row.topic_id ?? row.id)
+    const mastery = Number(row.mastery ?? row.mastery_score)
+    const name = nestedTopic.name ?? row.topic_name ?? row.name
+    const slug = nestedTopic.slug ?? row.topic_slug ?? row.slug
+    if (!Number.isFinite(topicId) || !Number.isFinite(mastery) || typeof name !== 'string') return []
+    return [{
+      topic_id: topicId,
+      slug: typeof slug === 'string' ? slug : String(topicId),
+      name,
+      mastery,
+      answered_count: Number(row.answered_count ?? 0),
+      correct_count: Number(row.correct_count ?? 0),
+    }]
+  })
 }

@@ -7,10 +7,10 @@ import { fetchNotifications, markNotificationRead, type Notification } from './s
 import { LessonDiscussion } from './components/LessonDiscussion'
 import {
   completeLesson, enrolInCourse, fetchAssessment, fetchAssessments, fetchCatalog, fetchCompletedQuizIds,
-  fetchAssignmentAttempt, fetchCourse, fetchEnrolment, fetchInProgressAttempt, fetchLesson, fetchMyEnrolments, fetchRecommendations, fetchTopics,
+  fetchAssignmentAttempt, fetchCourse, fetchEnrolment, fetchInProgressAttempt, fetchLesson, fetchMyEnrolments, fetchMyMastery, fetchRecommendations, fetchTopics,
   saveAttemptAnswers, simulateAssignmentGrade, startAssignmentAttempt, startAttempt, submitAssignmentAttempt, submitAttempt, updateLastLesson, uploadAssignmentFile,
   type Assessment, type AssessmentSummary, type Attempt, type Course, type CourseDetail, type Enrolment, type LessonDetail,
-  type Recommendation, type Topic,
+  type Recommendation, type Topic, type TopicMastery,
 } from './learnerData'
 import styles from './LearnerScreens.module.css'
 
@@ -61,8 +61,7 @@ function NotificationCenter({ navigate }: { navigate: (to: string) => void }) {
     setLoading(true)
     setError('')
     try {
-      const page = await fetchNotifications(1, 20)
-      const unread = await fetchNotifications(1, 1, true)
+      const [page, unread] = await Promise.all([fetchNotifications(1, 20), fetchNotifications(1, 1, true)])
       setNotifications(page.items)
       setUnreadCount(unread.total)
     } catch (cause) {
@@ -548,6 +547,7 @@ function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assess
     setError('')
     try {
       let current = attempt ?? await startAssignmentAttempt(assessment)
+      setAttempt(current)
       if (file) current = await uploadAssignmentFile(current.id, file)
       setAttempt(current)
       const submitted = await submitAssignmentAttempt(current.id)
@@ -793,6 +793,10 @@ function DashboardScreen() {
   const { navigate } = useRouter()
   const [enrolments, setEnrolments] = useState<Enrolment[]>([])
   const [recommendations, setRecommendations] = useState<Recommendation[]>([])
+  const [masteryTopics, setMasteryTopics] = useState<TopicMastery[]>([])
+  const [masteryLoading, setMasteryLoading] = useState(true)
+  const [masteryError, setMasteryError] = useState('')
+  const useDemoMastery = useMockAuth
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -804,6 +808,16 @@ function DashboardScreen() {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
+  useEffect(() => {
+    let active = true
+    setMasteryLoading(true)
+    setMasteryError('')
+    fetchMyMastery(useDemoMastery).then((items) => {
+      if (active) setMasteryTopics([...items].sort((left, right) => left.mastery - right.mastery))
+    }).catch((cause: unknown) => { if (active) setMasteryError(errorMessage(cause, 'Could not load topic mastery.')) })
+      .finally(() => { if (active) setMasteryLoading(false) })
+    return () => { active = false }
+  }, [useDemoMastery])
   const completion = (enrolment: Enrolment) => enrolment.total_lessons > 0 ? Math.round(enrolment.completed_lesson_ids.length / enrolment.total_lessons * 100) : 0
   const current = enrolments.find((item) => item.status === 'active')
   const course = current?.course ?? null
@@ -812,6 +826,13 @@ function DashboardScreen() {
     {error && <ErrorNotice message={error} />}
     <div className={styles.dashboardColumns}><section className={styles.dashboardSection}><div className={styles.sectionTitle}><div><p className={styles.eyebrow}>PICK UP WHERE YOU LEFT OFF</p><h2>Continue learning</h2></div><Link to="/my-learning">View all courses →</Link></div>
       {loading ? <div className={styles.loadingPanel}>Loading your course…</div> : current && course ? <article className={styles.enrolledCard}><div className={styles.enrolledArt}><span>{course.topics.find((topic) => topic.role === 'teaches')?.name.slice(0, 1) ?? 'C'}</span></div><div className={styles.enrolledInfo}><div className={styles.enrolledMeta}><span>{course.level}</span><span>{completion(current)}% complete</span></div><h3>{course.title}</h3><div className={styles.progressTrack}><span style={{ width: `${completion(current)}%` }} /></div><Button variant="secondary" onClick={() => navigate(destination)}>Continue learning →</Button></div></article> : <div className={styles.emptyState}><span className={styles.emptyIcon}>✦</span><h3>No course in progress</h3><p>Choose a course from the catalog to start learning.</p><Button onClick={() => navigate('/catalog')}>Browse Course Catalog</Button></div>}
+      <article className={styles.weakestTopicCard} aria-labelledby="weakest-topic-heading">
+        <div className={styles.weakestTopicHeading}><span className={styles.recommendIcon} aria-hidden="true">◎</span><div><p className={styles.eyebrow}>WEAKEST FIRST</p><h3 id="weakest-topic-heading">Topic mastery</h3></div>{useDemoMastery && <span className={styles.masteryModeLabel}>DEMO DATA</span>}</div>
+        {masteryLoading ? <p className={styles.weakestTopicMessage}>Loading topic mastery…</p> : masteryError ? <p className={styles.weakestTopicMessage} role="alert">{masteryError}</p> : masteryTopics.length ? <div className={styles.weakestTopicList} aria-label="Topic mastery levels">{masteryTopics.map((topic) => {
+          const percent = Math.round(Math.max(0, Math.min(1, topic.mastery)) * 100)
+          return <article className={styles.weakestTopicDetails} key={topic.topic_id}><div className={styles.weakestTopicMeta}><strong>{topic.name}</strong><span>{percent}% mastery</span></div><div className={styles.progressTrack}><span style={{ width: `${percent}%` }} /></div></article>
+        })}</div> : <p className={styles.weakestTopicMessage}>Complete a quiz to see your topic mastery.</p>}
+      </article>
     </section><aside className={styles.recommendPanel}><div className={styles.recommendHeading}><span className={styles.recommendIcon}>✦</span><div><p className={styles.eyebrow}>PERSONALIZED FOR YOU</p><h2>Recommended for you</h2></div></div><p className={styles.recommendIntro}>Courses chosen for your goals and latest topic scores.</p>
       {loading ? <div className={styles.loadingPanel}>Finding your next courses…</div> : recommendations.length ? <div className={styles.recommendList}>{recommendations.map((item) => <article className={styles.recommendCard} key={`${item.rank}-${item.course_id}`}><span className={styles.rank}>0{item.rank}</span><div><p className={styles.reasonLabel}>{item.reason_topic.name}</p><h3>{item.title}</h3><p>{item.reason}</p><Link to={`/courses/${item.course_id}`}>View course <span>→</span></Link></div></article>)}</div> : <div className={styles.recommendEmpty}>Complete a lesson or quiz to get personalized course suggestions.</div>}
     </aside></div>
