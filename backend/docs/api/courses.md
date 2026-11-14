@@ -55,7 +55,7 @@ Adding a chapter, lesson or material to a course that has enrolments is allowed.
 
 Changing `instructor_id` is for administrators only. The new owner must be an existing account with role `instructor` and status `active`; anything else is `422 not_an_instructor`, which also covers a suspended instructor.
 
-`GET /api/admin/courses` returns every course in `id` order for the administrator reporting screen (#64, #66), with optional filters `q` (title or summary contains), `status`, `level` and `instructor_id`. Each row reports `enrolled_count` (`active` or `completed` enrolments; `left` is excluded), `completed_count` (`completed` enrolments), `completion_rate` (`completed_count / enrolled_count` rounded to 4 decimals, or `0.0` when `enrolled_count == 0`), and `average_score` (the mean of `attempts.score` across all `graded` attempts on assessments of the course, rounded to 2 decimals, or `null` when the course has no graded attempts).
+`GET /api/admin/courses` returns every course in `id` order for the administrator reporting screen (#64, #66), with optional filters `q` (title or summary contains), `status`, `level` and `instructor_id`. Each row reports `enrolled_count` (`active` or `completed` enrolments; `left` is excluded), `completed_count` (`completed` enrolments), `completion_rate` (`completed_count / enrolled_count` rounded to 4 decimals, or `0.0` when `enrolled_count == 0`), and `average_score` (percentage from `0.0` to `100.0`, rounded to 2 decimals: for each learner with an `active` or `completed` enrolment and each assessment of the course, takes the learner's highest percentage `score * 100 / max_score` across `graded` attempts with `max_score > 0`, then averages those percentages across the course; graded assignment attempts without `max_score` are excluded, and `average_score` is `null` when no qualifying graded attempt exists).
 
 Administrative actions on courses write one row to `audit_logs` (`target_type = "course"`, `target_id = course.id`):
 
@@ -175,7 +175,7 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | `enrolled_count` | integer | no | Learners with `status` in `active` or `completed` |
 | `completed_count` | integer | no | Learners with `status == "completed"` |
 | `completion_rate` | float | no | `completed_count / enrolled_count`, rounded to 4 decimals (`0.0` to `1.0`); `0.0` when `enrolled_count == 0` |
-| `average_score` | float | yes | Mean of `score` across `graded` attempts of assessments in the course, rounded to 2 decimals; `null` when the course has no graded attempts |
+| `average_score` | float | yes | Percentage (`0.0` to `100.0`), rounded to 2 decimals: mean of each enrolled learner's best `score * 100 / max_score` per assessment across `graded` attempts with `max_score > 0` (attempts without `max_score` or from `left` enrolments are excluded); `null` when the course has no qualifying graded attempts |
 | `published_at` | time | yes | UTC |
 | `created_at` | time | no | UTC |
 | `updated_at` | time | no | UTC |

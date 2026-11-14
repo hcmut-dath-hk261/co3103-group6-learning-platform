@@ -1444,7 +1444,9 @@ def test_admin_courses_reporting_statistics(client, db_session):
 
     db_session.add_all(
         [
-            # c1: hai lượt đã chấm (8.00 và 9.50 -> trung bình 8.75), hai lượt chưa chấm không tính
+            # c1: quiz_c1 thang 5đ (u1 làm lại 0 -> 5, lấy 100%) và assign_c1 thang 100đ (u2 85%).
+            # u2 có thêm assignment chấm thiếu max_score -> bỏ qua; u3 đã rời khoá -> bỏ qua;
+            # lượt in_progress/submitted -> bỏ qua. Trung bình hợp lệ: (100 + 85) / 2 = 92.5.
             Attempt(
                 assessment_id=quiz_c1.id,
                 user_id=u1.id,
@@ -1452,8 +1454,28 @@ def test_admin_courses_reporting_statistics(client, db_session):
                 started_at=now,
                 submitted_at=now,
                 graded_at=now,
-                score=Decimal("8.00"),
-                max_score=Decimal("10.00"),
+                score=Decimal("0.00"),
+                max_score=Decimal("5.00"),
+            ),
+            Attempt(
+                assessment_id=quiz_c1.id,
+                user_id=u1.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("5.00"),
+                max_score=Decimal("5.00"),
+            ),
+            Attempt(
+                assessment_id=assign_c1.id,
+                user_id=u2.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("85.00"),
+                max_score=Decimal("100.00"),
             ),
             Attempt(
                 assessment_id=assign_c1.id,
@@ -1468,6 +1490,16 @@ def test_admin_courses_reporting_statistics(client, db_session):
             Attempt(
                 assessment_id=quiz_c1.id,
                 user_id=u3.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("0.00"),
+                max_score=Decimal("5.00"),
+            ),
+            Attempt(
+                assessment_id=quiz_c1.id,
+                user_id=u2.id,
                 status=AttemptStatus.IN_PROGRESS,
                 started_at=now,
             ),
@@ -1478,7 +1510,21 @@ def test_admin_courses_reporting_statistics(client, db_session):
                 started_at=now,
                 submitted_at=now,
             ),
-            # c2: ba lượt đã chấm (1.00, 1.00, 0.00 -> trung bình 0.67)
+            # c2: quiz_c2 thang 4đ; u1 thi 4 lần 0đ rồi lần 5 được 4đ (100%), u2 4đ (100%),
+            # u3 0đ (0%) -> trung bình theo từng học viên là (100 + 100 + 0) / 3 = 66.67.
+            *[
+                Attempt(
+                    assessment_id=quiz_c2.id,
+                    user_id=u1.id,
+                    status=AttemptStatus.GRADED,
+                    started_at=now,
+                    submitted_at=now,
+                    graded_at=now,
+                    score=Decimal("0.00"),
+                    max_score=Decimal("4.00"),
+                )
+                for _ in range(4)
+            ],
             Attempt(
                 assessment_id=quiz_c2.id,
                 user_id=u1.id,
@@ -1486,8 +1532,8 @@ def test_admin_courses_reporting_statistics(client, db_session):
                 started_at=now,
                 submitted_at=now,
                 graded_at=now,
-                score=Decimal("1.00"),
-                max_score=Decimal("1.00"),
+                score=Decimal("4.00"),
+                max_score=Decimal("4.00"),
             ),
             Attempt(
                 assessment_id=quiz_c2.id,
@@ -1496,8 +1542,8 @@ def test_admin_courses_reporting_statistics(client, db_session):
                 started_at=now,
                 submitted_at=now,
                 graded_at=now,
-                score=Decimal("1.00"),
-                max_score=Decimal("1.00"),
+                score=Decimal("4.00"),
+                max_score=Decimal("4.00"),
             ),
             Attempt(
                 assessment_id=quiz_c2.id,
@@ -1507,15 +1553,25 @@ def test_admin_courses_reporting_statistics(client, db_session):
                 submitted_at=now,
                 graded_at=now,
                 score=Decimal("0.00"),
-                max_score=Decimal("1.00"),
+                max_score=Decimal("4.00"),
             ),
-            # c3: chỉ có lượt submitted chưa chấm -> average_score là None
+            # c3: lượt submitted hoặc graded thiếu max_score -> average_score là None
             Attempt(
                 assessment_id=assign_c3.id,
                 user_id=u1.id,
                 status=AttemptStatus.SUBMITTED,
                 started_at=now,
                 submitted_at=now,
+            ),
+            Attempt(
+                assessment_id=assign_c3.id,
+                user_id=u2.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("9.00"),
+                max_score=None,
             ),
         ]
     )
@@ -1530,12 +1586,12 @@ def test_admin_courses_reporting_statistics(client, db_session):
     assert items[0]["enrolled_count"] == 2
     assert items[0]["completed_count"] == 1
     assert items[0]["completion_rate"] == 0.5
-    assert items[0]["average_score"] == 8.75
+    assert items[0]["average_score"] == 92.5
 
     assert items[1]["enrolled_count"] == 3
     assert items[1]["completed_count"] == 1
     assert items[1]["completion_rate"] == 0.3333
-    assert items[1]["average_score"] == 0.67
+    assert items[1]["average_score"] == 66.67
 
     assert items[2]["status"] == "draft"
     assert items[2]["enrolled_count"] == 0

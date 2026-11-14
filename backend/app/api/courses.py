@@ -736,13 +736,7 @@ def _replace_course_topics(
         )
 
 
-@router.get("/me/courses", response_model=Page[CourseOut])
-def list_my_courses(
-    session: Annotated[Session, Depends(get_session)],
-    user: Authors,
-    params: Annotated[MyCourseListParams, Query()],
-) -> dict:
-    stmt = select(Course).where(Course.instructor_id == user.id)
+def _filter_courses(stmt, params: MyCourseListParams | AdminCourseListParams):
     if params.q:
         pattern = _like_pattern(params.q)
         stmt = stmt.where(
@@ -755,13 +749,23 @@ def list_my_courses(
         stmt = stmt.where(Course.status == params.status)
     if params.level is not None:
         stmt = stmt.where(Course.level == params.level)
+    return stmt
+
+
+@router.get("/me/courses", response_model=Page[CourseOut])
+def list_my_courses(
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+    params: Annotated[MyCourseListParams, Query()],
+) -> dict:
+    stmt = _filter_courses(select(Course).where(Course.instructor_id == user.id), params)
     page = paginate(session, stmt.order_by(*_MY_COURSE_SORTS[params.sort]), params)
     page["items"] = _course_cards(session, page["items"])
     return page
 
 
 def _admin_course_rows(session: Session, courses: Sequence[Course]) -> list[CourseAdminOut]:
-    """Gộp thống kê ghi danh, hoàn thành và điểm trung bình lượt đã chấm cho một trang khoá học."""
+    """Gộp thống kê ghi danh, hoàn thành và điểm trung bình (%) cho một trang khoá học."""
     if not courses:
         return []
 
@@ -780,15 +784,33 @@ def _admin_course_rows(session: Session, courses: Sequence[Course]) -> list[Cour
         (cid, status_val): count for cid, status_val, count in enrolment_rows
     }
 
-    score_rows = session.execute(
-        select(Assessment.course_id, func.avg(Attempt.score))
+    # Mỗi học viên đang học hoặc đã hoàn thành đóng góp một giá trị phần trăm cao nhất
+    # trên mỗi bài đánh giá (loại lượt chấm tay không có max_score > 0 và học viên đã rời).
+    per_learner_assessment = (
+        select(
+            Assessment.course_id.label("course_id"),
+            func.max(Attempt.score * 100.0 / Attempt.max_score).label("best_pct"),
+        )
         .join(Attempt, Attempt.assessment_id == Assessment.id)
+        .join(
+            Enrolment,
+            (Enrolment.course_id == Assessment.course_id) & (Enrolment.user_id == Attempt.user_id),
+        )
         .where(
             Assessment.course_id.in_(course_ids),
+            Enrolment.status.in_((EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED)),
             Attempt.status == AttemptStatus.GRADED,
             Attempt.score.is_not(None),
+            Attempt.max_score.is_not(None),
+            Attempt.max_score > 0,
         )
-        .group_by(Assessment.course_id)
+        .group_by(Assessment.course_id, Attempt.assessment_id, Attempt.user_id)
+        .subquery()
+    )
+    score_rows = session.execute(
+        select(
+            per_learner_assessment.c.course_id, func.avg(per_learner_assessment.c.best_pct)
+        ).group_by(per_learner_assessment.c.course_id)
     ).all()
     avg_scores: dict[int, float] = {
         cid: round(float(avg_val), 2) for cid, avg_val in score_rows if avg_val is not None
@@ -830,19 +852,7 @@ def list_admin_courses(
     session: Annotated[Session, Depends(get_session)],
     params: Annotated[AdminCourseListParams, Query()],
 ) -> dict:
-    stmt = select(Course).order_by(Course.id)
-    if params.q:
-        pattern = _like_pattern(params.q)
-        stmt = stmt.where(
-            or_(
-                Course.title.ilike(pattern, escape="\\"),
-                Course.summary.ilike(pattern, escape="\\"),
-            )
-        )
-    if params.status is not None:
-        stmt = stmt.where(Course.status == params.status)
-    if params.level is not None:
-        stmt = stmt.where(Course.level == params.level)
+    stmt = _filter_courses(select(Course).order_by(Course.id), params)
     if params.instructor_id is not None:
         stmt = stmt.where(Course.instructor_id == params.instructor_id)
     page = paginate(session, stmt, params)
