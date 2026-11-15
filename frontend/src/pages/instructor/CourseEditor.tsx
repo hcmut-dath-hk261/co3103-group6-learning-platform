@@ -4,6 +4,8 @@ import type { CourseDetailOut, LessonOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
 import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
+import { FileMaterialUploader } from './FileMaterialUploader';
+import { CourseReport } from './CourseReport';
 
 interface CourseEditorProps {
   courseId: number;
@@ -21,7 +23,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const [materialBody, setMaterialBody] = useState('');
   const [materialType, setMaterialType] = useState<'text' | 'video'>('video');
   const [materialUrl, setMaterialUrl] = useState('');
-
+  const [showReportModal, setShowReportModal] = useState(false);
   // Modals
   const [showChapterModal, setShowChapterModal] = useState(false);
   const [newChapterTitle, setNewChapterTitle] = useState('');
@@ -162,6 +164,15 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         </div>
 
         <div className={styles.actionGroup}>
+          {/* 👉 THÊM NÚT BÁO CÁO KHOÁ HỌC (#64) TẠI ĐÂY */}
+          <button
+            type="button"
+            onClick={() => setShowReportModal(true)}
+            className={styles.btnOutline}
+          >
+            📊 Báo cáo khoá học
+          </button>
+
           <button
             type="button"
             onClick={() => onOpenQuiz(courseId)}
@@ -308,10 +319,12 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
                   placeholder="https://youtube.com/..."
                 />
               ) : (
-                <div className={styles.uploadBox}>
-                  <span style={{ fontSize: '28px', display: 'block', marginBottom: '8px' }}>📄</span>
-                  <span style={{ fontSize: '0.875rem' }}>Drop a file here or browse files</span>
-                </div>
+               <FileMaterialUploader
+                  lessonId={selectedLessonId}
+                  onUploadSuccess={() => {
+                    loadCourse(); 
+                  }}
+                />
               )}
 
               <div className={styles.saveRow}>
@@ -387,6 +400,17 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
           </div>
         )}
       </Modal>
+       {showReportModal && (
+        <Modal
+          isOpen={showReportModal}
+          onClose={() => setShowReportModal(false)}
+          title={`Báo cáo phân tích: ${course.title}`}
+          confirmText="Đóng"
+          onConfirm={() => setShowReportModal(false)}
+        >
+          <CourseReport courseId={courseId} />
+        </Modal>
+      )}
     </div>
   );
 };

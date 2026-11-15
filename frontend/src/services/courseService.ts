@@ -198,4 +198,81 @@ export const courseService = {
     }
     return toQuiz(await request<AssessmentDetailOut>(`/api/assessments/${assessmentId}`));
   },
+
+  // Thêm vào cho giảng viên đọc báo cáo khoá học (#64) và chấm bài nộp file (#55)
+  // 1. Lấy báo cáo số liệu khoá học (#64)
+  getCourseReport: (courseId: number | string) => {
+    return request<CourseReportData>(`/api/courses/${courseId}/reports`);
+  },
+
+  // 2. Lấy danh sách bài nộp file của học viên (#55)
+  getSubmissions: (assessmentId: number | string) => {
+    return request<SubmissionItem[]>(`/api/assessments/${assessmentId}/submissions`);
+  },
+
+  // 3. Giảng viên chấm điểm và nhập phản hồi (#55)
+  gradeSubmission: (submissionId: number | string, data: { grade: number; feedback: string }) => {
+    return request(`/api/submissions/${submissionId}/grade`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // 4. Upload hoặc Thay thế học liệu file (#64, #70)
+  uploadFileMaterial: async (lessonId: number | string, file: File, title: string, materialId?: number) => {
+    const token = localStorage.getItem('token') || localStorage.getItem('access_token') || '';
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('title', title);
+
+    const url = materialId 
+      ? `/api/materials/${materialId}/file`            // PUT thay thế file cũ (#70)
+      : `/api/lessons/${lessonId}/materials/file`;      // POST tạo học liệu file mới (#70)
+
+    const response = await fetch(url, {
+      method: materialId ? 'PUT' : 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.detail || err.message || 'Không thể tải file lên server');
+    }
+    return response.json();
+  },
 };
+
+// Kiểu dữ liệu Báo cáo khoá học (#64)
+export interface CourseReportData {
+  total_enrollments: number; // Số ghi danh
+  completion_rate: number;   // Tỉ lệ hoàn thành (%)
+  average_grade: number;     // Điểm trung bình
+}
+
+// Kiểu dữ liệu Bài nộp file (#55)
+export interface SubmissionItem {
+  id: number;
+  student_id: number;
+  student_name: string;
+  student_email?: string;
+  file_url: string;
+  file_name?: string;
+  grade: number | null;
+  feedback: string | null;
+  submitted_at: string;
+}
+
+// Kiểu dữ liệu Học liệu file (#64, #70)
+export interface FileMaterial {
+  id: number;
+  lesson_id: number;
+  title: string;
+  file_url?: string;
+  file_size?: number;
+  kind: 'file';
+}
+
+
