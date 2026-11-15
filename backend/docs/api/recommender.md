@@ -8,6 +8,7 @@ Owner: recommender. Written to the rules in [`../api-conventions.md`](../api-con
 |---|---|---|---|---|---|
 | `GET` | `/api/goals` | `public` | Nothing | 200 list of `GoalOut`, ordered by `id` | None |
 | `POST` | `/api/me/recommendations` | `learner` | Nothing | 201 `RecommendationBatchOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role` |
+| `GET` | `/api/me/mastery` | `learner` | Nothing | 200 list of `TopicMasteryOut`, weakest first | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role` |
 
 The list is not paginated, see section 8 of the conventions: the team seeds the goals and learners never add to them, so it stays at a handful of items. Until `python -m app.seed` runs, the `goals` table is empty and the answer is `[]`, on staging too; see [seed.md](../seed.md).
 
@@ -60,6 +61,33 @@ Example answer (201):
 }
 ```
 
+## Baseline logging
+
+Every call of `POST /api/me/recommendations` that finds a goal also writes the top 3 of the two baselines into `recommendations`, with the same `batch_id`, `context = dashboard` and the same learner state as the personalized rows. The baselines are computed for comparison only: they are never in the response and never shown to the learner.
+
+| `algorithm` | Courses | `score` | `reason_topic_id` |
+|---|---|---|---|
+| `personalized` | Formula above | Tier score | The topic named in `reason` |
+| `most_enrolled` | Published courses the learner has no `enrolments` row for, most enrolments first, ties by lower `id` | Number of enrolments | `null` |
+| `track_order` | Same candidates in a fixed track: course level (`beginner`, `intermediate`, `advanced`), then lower `id` | `null` | `null` |
+
+The baselines do not look at topics, so `score` (for `track_order`) and `reason_topic_id` are nullable columns (migration `0002`). Reasons the learner sees always come from the personalized rows.
+
+When a learner enrols in a course, `enrolled_at` is filled on every row of that course in the latest batch, baseline rows included, so follow-through can be measured per `algorithm` on the same batch. Rows of older batches stay empty.
+
+## Learner mastery
+
+`GET /api/me/mastery` returns the signed-in learner's current mastery of every topic with at least one graded quiz answer, from `topic_mastery`. The list is sorted by `mastery` ascending (ties by topic `id`), so the weakest topics come first and the UI can take the first N. A learner with no quiz result gets `[]`. It is not paginated: it holds at most one item per seeded topic.
+
+Example answer:
+
+```json
+[
+  {"topic": {"id": 12, "slug": "sql-joins", "name": "SQL joins"}, "mastery": 0.2, "answered_count": 5, "correct_count": 1},
+  {"topic": {"id": 3, "slug": "python-loops", "name": "Loops"}, "mastery": 0.75, "answered_count": 8, "correct_count": 6}
+]
+```
+
 ## Schemas
 
 `RecommendationBatchOut`
@@ -96,3 +124,12 @@ Example answer (201):
 | `slug` | string | no | Unique, stable across databases, for example `python-basics` |
 | `title` | string | no | Shown to the learner |
 | `description` | string | no | Empty string when the goal has none; `backend/seed/goals.csv` has no description column yet |
+
+`TopicMasteryOut`
+
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `topic` | `TopicRef` | no | |
+| `mastery` | number | no | From 0 to 1, see `app/recommender/mastery.py` |
+| `answered_count` | integer | no | Graded answers on this topic so far |
+| `correct_count` | integer | no | How many of them were correct |

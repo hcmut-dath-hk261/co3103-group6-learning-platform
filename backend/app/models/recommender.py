@@ -134,10 +134,14 @@ class Recommendation(CreatedAt, Base):
     algorithm: Mapped[Algorithm] = mapped_column(str_enum(Algorithm))
     context: Mapped[RecommendationContext] = mapped_column(str_enum(RecommendationContext))
     rank: Mapped[int] = mapped_column(Integer)
-    score: Mapped[Decimal] = mapped_column(Numeric(8, 5))
-    # Tiêu chí nghiệm thu: mỗi gợi ý nêu ít nhất một chủ đề làm lý do.
+    # Baseline track_order không có điểm, nên score có thể rỗng.
+    score: Mapped[Decimal | None] = mapped_column(Numeric(8, 5))
+    # Tiêu chí nghiệm thu: mỗi gợi ý cá nhân hoá nêu ít nhất một chủ đề làm lý do. Hai baseline
+    # (most_enrolled, track_order) không xét chủ đề nên reason_topic_id để rỗng.
     reason: Mapped[str] = mapped_column(Text)
-    reason_topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id", ondelete="RESTRICT"))
+    reason_topic_id: Mapped[int | None] = mapped_column(
+        ForeignKey("topics.id", ondelete="RESTRICT")
+    )
     # Ba mốc để đo tỉ lệ học viên làm theo gợi ý.
     shown_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     clicked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

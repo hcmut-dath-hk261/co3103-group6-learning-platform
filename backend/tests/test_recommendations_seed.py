@@ -72,7 +72,12 @@ def test_new_learner_gets_three_courses_and_three_rows(client, seeded, goal_slug
 
     assert len(body["items"]) == 3
     assert len({i["course_id"] for i in body["items"]}) == 3
-    rows = seeded.scalars(select(Recommendation).where(Recommendation.user_id == learner.id)).all()
+    rows = seeded.scalars(
+        select(Recommendation).where(
+            Recommendation.user_id == learner.id,
+            Recommendation.algorithm == Algorithm.PERSONALIZED,
+        )
+    ).all()
     assert len(rows) == 3
     assert {str(r.batch_id) for r in rows} == {body["batch_id"]}
     assert {r.algorithm for r in rows} == {Algorithm.PERSONALIZED}
@@ -97,7 +102,10 @@ def test_learner_with_one_enrolment_still_gets_three_unenrolled_courses(client, 
     assert len(body["items"]) == 3
     assert enrolled_id not in {i["course_id"] for i in body["items"]}
     rows = seeded.scalars(
-        select(Recommendation).where(Recommendation.batch_id == uuid.UUID(body["batch_id"]))
+        select(Recommendation).where(
+            Recommendation.batch_id == uuid.UUID(body["batch_id"]),
+            Recommendation.algorithm == Algorithm.PERSONALIZED,
+        )
     ).all()
     assert len(rows) == 3
 
@@ -110,7 +118,12 @@ def test_every_reason_names_its_reason_topic(client, seeded, goal_slug):
 
     rows = {
         r.course_id: r
-        for r in seeded.scalars(select(Recommendation).where(Recommendation.user_id == learner.id))
+        for r in seeded.scalars(
+            select(Recommendation).where(
+                Recommendation.user_id == learner.id,
+                Recommendation.algorithm == Algorithm.PERSONALIZED,
+            )
+        )
     }
     for item in body["items"]:
         topic = seeded.get(Topic, item["reason_topic"]["id"])

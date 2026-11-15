@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.courses import Course, CourseStatus, Enrolment
+from app.models.courses import Course, CourseLevel, CourseStatus, Enrolment
 from app.models.recommender import (
     Algorithm,
     CourseTopic,
@@ -19,6 +19,7 @@ from app.models.recommender import (
     TopicRole,
 )
 from app.models.users import User
+from app.recommender.baselines import recommend_most_enrolled, recommend_track_order
 from app.recommender.personalized import (
     PREREQUISITE_MASTERY,
     TIER_FOUNDATION,
@@ -66,6 +67,51 @@ def _reason_for(
             f"(mastery {mastery:.2f}, your goal needs {goal_targets[topic.id]:.2f})."
         )
     return f"Also worth a look: this course teaches {topic.name}."
+
+
+_LEVEL_ORDER = {CourseLevel.BEGINNER: 0, CourseLevel.INTERMEDIATE: 1, CourseLevel.ADVANCED: 2}
+
+
+def log_baselines(
+    session: Session,
+    user: User,
+    batch_id: uuid.UUID,
+    context: RecommendationContext = RecommendationContext.DASHBOARD,
+) -> None:
+    """Ghi top 3 của hai baseline vào recommendations, cùng batch_id với gợi ý cá nhân hoá.
+
+    Hai baseline chạy trên cùng trạng thái học viên nhưng không hiện ra cho học viên, chỉ ghi
+    để so sánh. Chúng không xét chủ đề nên score (track_order) và reason_topic_id để rỗng.
+    Thứ tự lộ trình chuẩn của baseline 2: cấp độ khoá học từ dễ đến khó, rồi theo course id.
+    Không commit: người gọi commit chung với các dòng cá nhân hoá.
+    """
+    catalog = session.execute(
+        select(Course.id, Course.level).where(Course.status == CourseStatus.PUBLISHED)
+    ).all()
+    catalog_ids = [cid for cid, _ in catalog]
+    track_order = [cid for cid, level in sorted(catalog, key=lambda r: (_LEVEL_ORDER[r[1]], r[0]))]
+    learner_courses = list(
+        session.scalars(select(Enrolment.course_id).where(Enrolment.user_id == user.id))
+    )
+    enrollments = session.execute(select(Enrolment.user_id, Enrolment.course_id)).all()
+    rows = [
+        *recommend_most_enrolled(user.id, enrollments, learner_courses, catalog_ids),
+        *recommend_track_order(user.id, track_order, learner_courses),
+    ]
+    for row in rows:
+        session.add(
+            Recommendation(
+                batch_id=batch_id,
+                user_id=user.id,
+                course_id=row.course_id,
+                algorithm=Algorithm(row.algorithm),
+                context=context,
+                rank=row.rank,
+                score=None if row.score is None else Decimal(str(round(row.score, 5))),
+                reason=row.reason,
+                reason_topic_id=None,
+            )
+        )
 
 
 def recommend_for_dashboard(
@@ -129,5 +175,6 @@ def recommend_for_dashboard(
             )
         )
         result.append(RecommendedCourse(rank, courses[scored.course_id], score, reason, topic))
+    log_baselines(session, user, batch_id)
     session.commit()
     return batch_id, result
