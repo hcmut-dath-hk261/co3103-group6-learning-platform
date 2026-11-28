@@ -341,10 +341,21 @@ def test_repository_csv_files_load_completely(db_session, trial_accounts):
         assert title == row["goal_name"]
         targets = _goal_topics(db_session, row["goal_slug"])
         assert targets[row["topic_slug"]] == float(row["target_mastery"])
+    course_ids = []
     for row in _read_csv(SEED_DIR / "courses.csv"):
         course = db_session.scalars(select(Course).where(Course.slug == row["slug"])).one()
+        course_ids.append(course.id)
         assert course.title == row["title"]
         teaches = row["teaches"].split(";")
         assert [chapter.title for chapter in _chapters(db_session, course.id)] == [
             names[slug] for slug in teaches
         ]
+        # Trọng số trong database phải khớp cột weight, vì mô phỏng M1 (#67) đọc thẳng từ CSV.
+        requires = row["requires"].split(";") if row["requires"] else []
+        assert _weights(db_session, course.id) == {
+            **{(slug, TopicRole.TEACHES): float(row["weight"]) for slug in teaches},
+            **{(slug, TopicRole.REQUIRES): 1.0 for slug in requires},
+        }
+    # Baseline track_order sắp khoá theo id (chốt ở #61 ngày 28/11), nên id phải tăng theo thứ tự
+    # dòng của courses.csv.
+    assert course_ids == sorted(course_ids)

@@ -35,15 +35,16 @@ def test_catalog_has_thirty_courses_with_the_track_first():
 
 
 def test_track_and_focused_courses_weigh_one_and_survey_courses_weigh_0_4():
-    weights = Counter(row["weight"] for row in COURSES)
-    assert weights == {"1.0": 22, "0.4": 8}
-    assert all(row["weight"] == "1.0" for row in COURSES[:10])
+    # So theo số, vì seed nhận cả "1" lẫn "0.40".
+    weights = Counter(float(row["weight"]) for row in COURSES)
+    assert weights == {1.0: 22, 0.4: 8}
+    assert all(float(row["weight"]) == 1.0 for row in COURSES[:10])
 
 
 def test_survey_courses_teach_many_topics_and_focused_courses_one_or_two():
     for row in COURSES[10:]:
         count = len(_teaches(row))
-        if row["weight"] == "0.4":
+        if float(row["weight"]) == 0.4:
             assert count >= 3, row["slug"]
         else:
             assert count in (1, 2), row["slug"]

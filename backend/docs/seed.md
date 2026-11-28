@@ -108,8 +108,12 @@ The first ten rows are the track, in the order a learner takes them, so the trac
 
 On a database that already holds the first ten courses, running the seed again adds the twenty new ones and leaves the first ten as they are; their topics keep weight 1.0, the same value the file gives them.
 
+The seed never updates a course that already exists, and that includes its topic weights. Changing a `weight` in the file after a database has been seeded therefore leaves the old value in `course_topics`, while the M1 simulation reads the new one from the file. To change a weight on a seeded database, delete that course and run the seed again.
+
+The seed inserts courses in file order, so their ids follow the row order of `courses.csv`. The track order baseline sorts the catalog by `id` (agreed in #61 on 28 Nov 2026), which makes it the same order as the file.
+
 ## Tests
 
-[`tests/test_seed.py`](../tests/test_seed.py) runs on real PostgreSQL, like the other database tests, and rolls back everything it writes. Most tests use their own small CSV files, `@seed.test` emails and `seedtest` course slugs, so they pass on a database where the real seed has already run. One test loads the real CSV files twice and checks that every row arrived, including one chapter per `teaches` topic of every course.
+[`tests/test_seed.py`](../tests/test_seed.py) runs on real PostgreSQL, like the other database tests, and rolls back everything it writes. Most tests use their own small CSV files, `@seed.test` emails and `seedtest` course slugs, so they pass on a database where the real seed has already run. One test loads the real CSV files twice and checks that every row arrived, including one chapter per `teaches` topic of every course, the weight of every `course_topics` row against the `weight` column, and ids that follow the row order.
 
 [`tests/test_seed_catalog.py`](../tests/test_seed_catalog.py) needs no database: it checks the shape of the catalog above (30 courses, the track first, the weights, at least two courses per topic). [`tests/test_recommendations_seed.py`](../tests/test_recommendations_seed.py) runs the recommender on the real seed, including three cases that show what the weights do: a beginner sees a survey course second, a learner who lacks only `python.strings` gets the two weight 1.0 courses for it before the survey, and the `sql-design` goal ranks two focused courses above the survey.

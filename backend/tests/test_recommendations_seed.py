@@ -153,6 +153,8 @@ def test_learner_missing_one_topic_gets_focused_courses_before_the_survey(client
 
     items = _call(client, learner)["items"]
 
+    # python-loops-functions và python-text-files hoà điểm; bộ gợi ý phân định bằng course_id,
+    # tức là thứ tự dòng trong courses.csv. Đổi thứ tự file thì hai dòng này đổi chỗ.
     assert _slugs(seeded, items) == [
         "python-loops-functions",
         "python-text-files",
@@ -168,6 +170,8 @@ def test_sql_design_goal_ranks_focused_courses_above_the_survey(client, seeded):
 
     items = _call(client, learner)["items"]
 
+    # sql-query-tuning và sql-transactions-concurrency hoà điểm; bộ gợi ý phân định bằng course_id,
+    # tức là thứ tự dòng trong courses.csv. Đổi thứ tự file thì hai dòng này đổi chỗ.
     assert _slugs(seeded, items) == [
         "sql-database-design",
         "sql-query-tuning",
