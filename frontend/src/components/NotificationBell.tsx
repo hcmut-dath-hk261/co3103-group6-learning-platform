@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { notificationService, type NotificationItem } from '../services/notificationService';
+import { useRouter } from '../router';
 
 export function NotificationBell() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -7,34 +8,20 @@ export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const { navigate } = useRouter();
 
-  // Tải danh sách thông báo
+  // Tải danh sách thông báo qua notificationService (đã đọc chuẩn res.items)
   const fetchNotifications = async () => {
     try {
       setLoading(true);
-      const data: any = await notificationService.getMyNotifications();
-      
-      // Trích xuất mảng an toàn dù backend trả về mảng trực tiếp hay { notifications: [] } hay { items: [] }
-      const list: NotificationItem[] = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.notifications)
-        ? data.notifications
-        : Array.isArray(data?.items)
-        ? data.items
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
-
+      const list = await notificationService.getMyNotifications();
       setNotifications(list);
 
-      // Ưu tiên lấy unread_count từ backend nếu có, nếu không thì tự đếm từ danh sách
-      const count = typeof data?.unread_count === 'number'
-        ? data.unread_count
-        : list.filter((n) => !n.is_read).length;
-
+      // Backend quy định: read_at === null là CHƯA ĐỌC
+      const count = list.filter((n) => n.read_at === null).length;
       setUnreadCount(count);
     } catch (err) {
-      console.error('Không thể tải thông báo:', err);
+      console.error('Failed to load notifications:', err);
     } finally {
       setLoading(false);
     }
@@ -43,7 +30,6 @@ export function NotificationBell() {
   useEffect(() => {
     fetchNotifications();
 
-    // Click ra ngoài thì đóng dropdown
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setIsOpen(false);
@@ -55,31 +41,24 @@ export function NotificationBell() {
 
   // Xử lý khi click vào 1 thông báo
   const handleItemClick = async (notif: NotificationItem) => {
-    // 1. Đánh dấu đã đọc nếu chưa đọc
-    if (!notif.is_read) {
+    // 1. Đánh dấu đã đọc nếu read_at === null
+    if (notif.read_at === null) {
       try {
         await notificationService.markAsRead(notif.id);
+        const nowIso = new Date().toISOString();
         setNotifications((prev) =>
-          prev.map((item) => (item.id === notif.id ? { ...item, is_read: true } : item))
+          prev.map((item) => (item.id === notif.id ? { ...item, read_at: nowIso } : item))
         );
         setUnreadCount((count) => Math.max(0, count - 1));
       } catch (err) {
-        console.error('Lỗi đánh dấu đã đọc:', err);
+        console.error('Failed to mark notification as read:', err);
       }
     }
 
-    // 2. Điều hướng theo quy định đường dẫn trong ảnh PR #68:
-    // - Bài học: /courses/{id}/lessons/{id}
-    // - Quiz: /courses/{id}/quiz/{id}
-    // - Assignment: /courses/{id}/assignments/{id}
-    if (notif.link_url) {
-      window.location.href = notif.link_url;
-    } else if (notif.course_id && notif.target_id) {
-      if (notif.type === 'deadline') {
-        window.location.href = `/courses/${notif.course_id}/assignments/${notif.target_id}`;
-      } else if (notif.type === 'new_content') {
-        window.location.href = `/courses/${notif.course_id}/lessons/${notif.target_id}`;
-      }
+    // 2. Điều hướng theo trường `link` của backend
+    setIsOpen(false);
+    if (notif.link) {
+      navigate(notif.link);
     }
   };
 
@@ -89,6 +68,8 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={`Notifications (${unreadCount} unread)`}
+        aria-expanded={isOpen}
         style={{
           position: 'relative',
           background: 'none',
@@ -124,6 +105,8 @@ export function NotificationBell() {
       {/* Popover Menu thông báo */}
       {isOpen && (
         <div
+          role="region"
+          aria-label="Notifications list"
           style={{
             position: 'absolute',
             right: 0,
@@ -148,46 +131,66 @@ export function NotificationBell() {
               alignItems: 'center',
             }}
           >
-            <span>Thông báo</span>
+            <span>Notifications</span>
             {unreadCount > 0 && (
               <span style={{ fontSize: '0.8rem', color: '#2563eb', fontWeight: 'normal' }}>
-                {unreadCount} chưa đọc
+                {unreadCount} unread
               </span>
             )}
           </div>
 
           {loading ? (
-            <p style={{ padding: 16, margin: 0, color: '#64748b', fontSize: '0.9rem' }}>Đang tải...</p>
+            <p style={{ padding: 16, margin: 0, color: '#64748b', fontSize: '0.9rem' }}>Loading...</p>
           ) : !notifications || notifications.length === 0 ? (
             <p style={{ padding: 16, margin: 0, color: '#64748b', fontSize: '0.9rem', fontStyle: 'italic' }}>
-              Bạn không có thông báo nào.
+              You have no notifications.
             </p>
           ) : (
-            Array.isArray(notifications) && notifications.map((item) => (
-              <div
-                key={item.id}
-                onClick={() => handleItemClick(item)}
-                style={{
-                  padding: '12px 16px',
-                  borderBottom: '1px solid #f8fafc',
-                  background: item.is_read ? '#ffffff' : '#f0f9ff',
-                  cursor: 'pointer',
-                  transition: 'background 0.2s',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <strong style={{ fontSize: '0.85rem', color: item.is_read ? '#334155' : '#0369a1' }}>
-                    {item.title}
-                  </strong>
-                  <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                    {new Date(item.created_at).toLocaleDateString('vi-VN')}
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.82rem', color: '#475569', lineHeight: 1.4 }}>
-                  {item.message}
-                </div>
-              </div>
-            ))
+            notifications.map((item) => {
+              const isUnread = item.read_at === null;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleItemClick(item)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    border: 'none',
+                    padding: '12px 16px',
+                    borderBottom: '1px solid #f8fafc',
+                    background: isUnread ? '#f0f9ff' : '#ffffff',
+                    cursor: 'pointer',
+                    display: 'block',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <strong
+                      style={{
+                        fontSize: '0.8rem',
+                        color: isUnread ? '#0369a1' : '#64748b',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {item.kind.replace(/_/g, ' ')}
+                    </strong>
+                    <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                      {new Date(item.created_at).toLocaleDateString('en-US')}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '0.85rem',
+                      color: isUnread ? '#0f172a' : '#475569',
+                      fontWeight: isUnread ? 500 : 400,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {item.body}
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
       )}

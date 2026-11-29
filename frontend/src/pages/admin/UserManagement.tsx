@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
 import { request } from '../../api';
 
-interface AdminUser {
+export type UserRole = 'learner' | 'instructor' | 'admin';
+export type UserStatus = 'active' | 'suspended';
+
+export interface AdminUser {
   id: number;
   email: string;
   name?: string;
   full_name?: string;
-  role: 'student' | 'instructor' | 'admin';
-  status?: 'active' | 'locked' | 'inactive';
-  is_active?: boolean;
+  role: UserRole;
+  status: UserStatus;
   created_at?: string;
 }
 
@@ -19,33 +21,24 @@ export function UserManagement() {
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const fetchUsers = async () => {
     setLoading(true);
     setErrorMessage(null);
     try {
       const query = new URLSearchParams();
-      if (search) query.append('q', search);
+      if (search.trim()) query.append('q', search.trim());
       if (roleFilter) query.append('role', roleFilter);
       if (statusFilter) query.append('status', statusFilter);
 
       const qs = query.toString();
       const res: any = await request(`/api/admin/users${qs ? `?${qs}` : ''}`);
-      
-      // Trích xuất an toàn dù backend trả về mảng hay bọc trong { items: [] } / { users: [] }
-      const list = Array.isArray(res)
-        ? res
-        : Array.isArray(res?.users)
-        ? res.users
-        : Array.isArray(res?.items)
-        ? res.items
-        : Array.isArray(res?.data)
-        ? res.data
-        : [];
 
+      const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
       setUsers(list);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Lỗi tải danh sách người dùng');
+      setErrorMessage(err.message || 'Failed to load users list.');
     } finally {
       setLoading(false);
     }
@@ -60,152 +53,173 @@ export function UserManagement() {
     fetchUsers();
   };
 
-  // Khoá / Mở khoá người dùng
-  const handleToggleLock = async (user: AdminUser) => {
-    const isCurrentlyLocked = user.status === 'locked' || user.is_active === false;
-    const actionText = isCurrentlyLocked ? 'MỞ KHOÁ' : 'KHOÁ';
-    if (!confirm(`Bạn có chắc muốn ${actionText} tài khoản ${user.email}?`)) return;
+  const handleToggleSuspend = async (user: AdminUser) => {
+    const isCurrentlySuspended = user.status === 'suspended';
+    const newStatus: UserStatus = isCurrentlySuspended ? 'active' : 'suspended';
+    const actionLabel = isCurrentlySuspended ? 'activated' : 'suspended';
 
     try {
       setErrorMessage(null);
+      setSuccessMessage(null);
+
       await request(`/api/admin/users/${user.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          is_active: isCurrentlyLocked,
-          status: isCurrentlyLocked ? 'active' : 'locked',
-        }),
+        body: JSON.stringify({ status: newStatus }),
       });
-      alert(`Đã ${actionText} thành công!`);
+
+      setSuccessMessage(`User "${user.email}" has been successfully ${actionLabel}.`);
       fetchUsers();
     } catch (err: any) {
-      setErrorMessage(err.message || `Lỗi khi ${actionText}`);
+      setErrorMessage(err.message || `Failed to update status for user ${user.email}.`);
     }
   };
 
-  // Đổi vai trò (role)
-  const handleChangeRole = async (userId: number, newRole: string) => {
+  const handleChangeRole = async (userId: number, newRole: UserRole) => {
     try {
       setErrorMessage(null);
+      setSuccessMessage(null);
+
       await request(`/api/admin/users/${userId}`, {
         method: 'PATCH',
         body: JSON.stringify({ role: newRole }),
       });
-      alert('Đã cập nhật vai trò người dùng!');
+
+      setSuccessMessage('User role updated successfully.');
       fetchUsers();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Lỗi khi cập nhật vai trò');
+      setErrorMessage(err.message || 'Failed to update user role.');
     }
   };
 
   return (
-    <div style={{ background: '#fff', borderRadius: 8, padding: 20, border: '1px solid #e2e8f0' }}>
-      <h3 style={{ marginTop: 0, marginBottom: 16 }}>Quản trị người dùng</h3>
+    <div style={{ background: '#fff', borderRadius: 8, padding: 24, border: '1px solid #e2e8f0' }}>
+      <h3 style={{ marginTop: 0, marginBottom: 16 }}>User Management</h3>
 
+      {/* Thông báo lỗi inline */}
       {errorMessage && (
-        <div style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}>
+        <div 
+          role="alert"
+          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+        >
           ⚠️ {errorMessage}
         </div>
       )}
 
+      {/* Thông báo thành công inline (thay thế cho alert) */}
+      {successMessage && (
+        <div 
+          role="status"
+          style={{ background: '#dcfce7', border: '1px solid #22c55e', color: '#15803d', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+        >
+          ✓ {successMessage}
+        </div>
+      )}
+
       {/* Bộ lọc và Tìm kiếm */}
-      <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+      <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         <input
           type="text"
-          placeholder="Tìm theo email hoặc tên..."
+          placeholder="Search by email or name..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, width: 260 }}
+          aria-label="Search users"
+          style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 6, width: 280 }}
         />
         <button
           type="submit"
-          style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' }}
+          style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
         >
-          Tìm kiếm
+          Search
         </button>
 
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          style={{ padding: '6px 10px', borderRadius: 4, border: '1px solid #cbd5e1' }}
+          aria-label="Filter by role"
+          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
         >
-          <option value="">Tất cả vai trò</option>
-          <option value="student">Học viên (Student)</option>
-          <option value="instructor">Giảng viên (Instructor)</option>
-          <option value="admin">Quản trị viên (Admin)</option>
+          <option value="">All Roles</option>
+          <option value="learner">Learner</option>
+          <option value="instructor">Instructor</option>
+          <option value="admin">Admin</option>
         </select>
 
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          style={{ padding: '6px 10px', borderRadius: 4, border: '1px solid #cbd5e1' }}
+          aria-label="Filter by status"
+          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
         >
-          <option value="">Tất cả trạng thái</option>
-          <option value="active">Đang hoạt động</option>
-          <option value="locked">Bị khoá</option>
+          <option value="">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="suspended">Suspended</option>
         </select>
       </form>
 
-      {/* Bảng danh sách người dùng */}
+      {/* Danh sách người dùng */}
       {loading ? (
-        <p style={{ color: '#64748b' }}>Đang tải danh sách người dùng...</p>
+        <p style={{ color: '#64748b' }}>Loading users...</p>
       ) : !users || users.length === 0 ? (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>Không tìm thấy người dùng phù hợp.</p>
+        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No matching users found.</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.9rem' }}>
-              <th style={{ padding: '10px 12px' }}>Họ tên</th>
-              <th style={{ padding: '10px 12px' }}>Email</th>
-              <th style={{ padding: '10px 12px' }}>Vai trò</th>
-              <th style={{ padding: '10px 12px' }}>Trạng thái</th>
-              <th style={{ padding: '10px 12px', textAlign: 'center' }}>Thao tác</th>
+            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.875rem' }}>
+              <th style={{ padding: '12px' }}>Name</th>
+              <th style={{ padding: '12px' }}>Email</th>
+              <th style={{ padding: '12px' }}>Role</th>
+              <th style={{ padding: '12px' }}>Status</th>
+              <th style={{ padding: '12px', textAlign: 'center' }}>Action</th>
             </tr>
           </thead>
           <tbody>
-            {Array.isArray(users) && users.map((u) => {
-              const isLocked = u.status === 'locked' || u.is_active === false;
+            {users.map((u) => {
+              const isSuspended = u.status === 'suspended';
               return (
                 <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '12px', fontWeight: 500 }}>{u.full_name || u.name || 'Chưa đặt tên'}</td>
+                  <td style={{ padding: '12px', fontWeight: 500 }}>{u.full_name || u.name || 'Unnamed'}</td>
                   <td style={{ padding: '12px', color: '#64748b' }}>{u.email}</td>
                   <td style={{ padding: '12px' }}>
                     <select
                       value={u.role}
-                      onChange={(e) => handleChangeRole(u.id, e.target.value)}
+                      onChange={(e) => handleChangeRole(u.id, e.target.value as UserRole)}
+                      aria-label={`Change role for ${u.email}`}
                       style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
                     >
-                      <option value="student">student</option>
+                      <option value="learner">learner</option>
                       <option value="instructor">instructor</option>
                       <option value="admin">admin</option>
                     </select>
                   </td>
                   <td style={{ padding: '12px' }}>
                     <span style={{
-                      padding: '3px 8px',
+                      padding: '4px 8px',
                       borderRadius: 4,
-                      fontSize: '0.8rem',
-                      fontWeight: 'bold',
-                      background: isLocked ? '#fee2e2' : '#dcfce7',
-                      color: isLocked ? '#b91c1c' : '#15803d',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      background: isSuspended ? '#fee2e2' : '#dcfce7',
+                      color: isSuspended ? '#b91c1c' : '#15803d',
+                      textTransform: 'uppercase',
                     }}>
-                      {isLocked ? 'ĐÃ KHOÁ' : 'HOẠT ĐỘNG'}
+                      {u.status || 'ACTIVE'}
                     </span>
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
                     <button
                       type="button"
-                      onClick={() => handleToggleLock(u)}
+                      onClick={() => handleToggleSuspend(u)}
                       style={{
-                        background: isLocked ? '#10b981' : '#ef4444',
+                        background: isSuspended ? '#10b981' : '#ef4444',
                         color: '#fff',
                         border: 'none',
-                        padding: '4px 10px',
+                        padding: '6px 12px',
                         borderRadius: 4,
                         cursor: 'pointer',
                         fontSize: '0.85rem',
+                        fontWeight: 500,
                       }}
                     >
-                      {isLocked ? 'Mở khoá' : 'Khoá'}
+                      {isSuspended ? 'Activate' : 'Suspend'}
                     </button>
                   </td>
                 </tr>

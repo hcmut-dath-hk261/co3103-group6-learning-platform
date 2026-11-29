@@ -1,56 +1,79 @@
-import { request } from '../api'; // Hàm request dùng chung có gắn token
+import { request } from '../api';
 
-// 1. Kiểu dữ liệu Báo cáo vi phạm (#68)
+export interface PaginatedResponse<T> {
+  items: T[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+// 1. Kiểu dữ liệu Báo cáo vi phạm
 export interface ContentReport {
   id: number;
   reporter_id: number;
   reporter_name?: string;
   target_type: 'thread' | 'post' | 'course' | 'lesson';
   target_id: number;
+  target_excerpt?: string;
+  target_hidden?: boolean;
   reason: string;
-  status: 'pending' | 'actioned' | 'dismissed';
-  target_excerpt?: string; // Đoạn trích nội dung bị báo cáo
-  target_hidden?: boolean;  // Trạng thái đã ẩn chưa
-  created_at: string;
+  status: 'open' | 'actioned' | 'dismissed';
+  created_at?: string;
 }
 
-// 2. Kiểu dữ liệu Nhật ký kiểm toán (#68)
+// 2. Kiểu dữ liệu Nhật ký kiểm toán
 export interface AuditLog {
   id: number;
   actor_id: number;
   actor_name?: string;
-  action: string;          // Ví dụ: report.resolve
-  target_type: string;     // Ví dụ: content_report, course, user...
+  action: string;
+  target_type: string;
   target_id: number;
   created_at: string;
 }
 
+// 3. Kiểu dữ liệu Báo cáo theo khoá học (theo schema #73: GET /api/admin/courses)
+export interface AdminCourseReportItem {
+  id?: number;
+  course_id?: number;
+  title: string;
+  enrolled_count: number;
+  completed_count: number;
+  completion_rate: number;
+  average_score: number | null;
+}
+
 export const adminService = {
-  // GET /api/admin/content-reports (Lọc status, target_type)
-  getContentReports: (params?: {
-    status?: 'pending' | 'actioned' | 'dismissed' | '';
+  // GET /api/admin/content-reports
+  getContentReports: async (params?: {
+    status?: 'open' | 'actioned' | 'dismissed' | '';
     target_type?: 'thread' | 'post' | 'course' | 'lesson' | '';
   }) => {
     const query = new URLSearchParams();
     if (params?.status) query.append('status', params.status);
     if (params?.target_type) query.append('target_type', params.target_type);
-    
+
     const queryString = query.toString();
-    return request<ContentReport[]>(`/api/admin/content-reports${queryString ? `?${queryString}` : ''}`);
+    const res = await request<PaginatedResponse<ContentReport> | ContentReport[]>(
+      `/api/admin/content-reports${queryString ? `?${queryString}` : ''}`
+    );
+
+    if (res && 'items' in res && Array.isArray(res.items)) {
+      return res.items;
+    }
+    return Array.isArray(res) ? res : [];
   },
 
   // PATCH /api/admin/content-reports/{report_id}
-  // actioned: ẩn thread/post, gỡ xuất bản khoá học
-  // dismissed: giữ nguyên
-  resolveContentReport: (reportId: number, action: 'actioned' | 'dismissed') => {
+  resolveContentReport: (reportId: number, status: 'actioned' | 'dismissed') => {
     return request<ContentReport>(`/api/admin/content-reports/${reportId}`, {
       method: 'PATCH',
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ status }),
     });
   },
 
-  // GET /api/admin/audit-logs (Lọc actor_id, action, target_type, since, until)
-  getAuditLogs: (params?: {
+  // GET /api/admin/audit-logs
+  getAuditLogs: async (params?: {
     actor_id?: number | string;
     action?: string;
     target_type?: string;
@@ -65,6 +88,24 @@ export const adminService = {
     if (params?.until) query.append('until', params.until);
 
     const queryString = query.toString();
-    return request<AuditLog[]>(`/api/admin/audit-logs${queryString ? `?${queryString}` : ''}`);
+    const res = await request<PaginatedResponse<AuditLog> | AuditLog[]>(
+      `/api/admin/audit-logs${queryString ? `?${queryString}` : ''}`
+    );
+
+    if (res && 'items' in res && Array.isArray(res.items)) {
+      return res.items;
+    }
+    return Array.isArray(res) ? res : [];
+  },
+
+  // GET /api/admin/courses (Schema từ PR #73)
+  getCourseReports: async (): Promise<AdminCourseReportItem[]> => {
+    const res = await request<PaginatedResponse<AdminCourseReportItem> | AdminCourseReportItem[]>(
+      '/api/admin/courses'
+    );
+    if (res && 'items' in res && Array.isArray(res.items)) {
+      return res.items;
+    }
+    return Array.isArray(res) ? res : [];
   },
 };

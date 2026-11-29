@@ -13,28 +13,14 @@ export function AuditLogs() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const res: any = await adminService.getAuditLogs({
-        action: actionFilter || undefined,
-        target_type: targetTypeFilter || undefined,
-        actor_id: actorIdFilter || undefined,
+      const items = await adminService.getAuditLogs({
+        action: actionFilter.trim() || undefined,
+        target_type: targetTypeFilter.trim() || undefined,
+        actor_id: actorIdFilter.trim() || undefined,
       });
-
-      // Trích mảng an toàn
-      const list = Array.isArray(res)
-        ? res
-        : Array.isArray(res?.logs)
-        ? res.logs
-        : Array.isArray(res?.audit_logs)
-        ? res.audit_logs
-        : Array.isArray(res?.items)
-        ? res.items
-        : Array.isArray(res?.data)
-        ? res.data
-        : [];
-
-      setLogs(list);
+      setLogs(items);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Lỗi khi tải nhật ký kiểm toán');
+      setErrorMessage(err.message || 'Failed to load audit logs.');
     } finally {
       setLoading(false);
     }
@@ -46,33 +32,39 @@ export function AuditLogs() {
 
   return (
     <div style={{ background: '#fff', borderRadius: 8, padding: 20, border: '1px solid #e2e8f0' }}>
-      <h3 style={{ marginTop: 0, marginBottom: 16 }}>Nhật ký kiểm toán (#62)</h3>
+      <h3 style={{ marginTop: 0, marginBottom: 16 }}>Audit Log</h3>
 
       {errorMessage && (
-        <div style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}>
+        <div
+          role="alert"
+          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+        >
           ⚠️ {errorMessage}
         </div>
       )}
 
-      {/* Bộ lọc kiểm toán */}
+      {/* Auto-filtering inputs */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
         <input
           type="text"
-          placeholder="Lọc theo hành động (VD: report.resolve)..."
+          aria-label="Filter by action"
+          placeholder="Filter by action (e.g. report.resolve)..."
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
           style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, width: 260 }}
         />
         <input
           type="text"
-          placeholder="Loại đối tượng (VD: course, post)..."
+          aria-label="Filter by target type"
+          placeholder="Target type (e.g. course, post)..."
           value={targetTypeFilter}
           onChange={(e) => setTargetTypeFilter(e.target.value)}
           style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, width: 220 }}
         />
         <input
           type="number"
-          placeholder="ID người thao tác..."
+          aria-label="Filter by actor ID"
+          placeholder="Actor ID..."
           value={actorIdFilter}
           onChange={(e) => setActorIdFilter(e.target.value)}
           style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, width: 160 }}
@@ -80,27 +72,27 @@ export function AuditLogs() {
       </div>
 
       {loading ? (
-        <p style={{ color: '#64748b' }}>Đang tải nhật ký...</p>
-      ) : !logs || logs.length === 0 ? (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>Không có lịch sử thao tác nào.</p>
+        <p style={{ color: '#64748b' }}>Loading audit logs...</p>
+      ) : logs.length === 0 ? (
+        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No audit log entries found.</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.9rem' }}>
-              <th style={{ padding: '10px 12px' }}>Thời gian</th>
-              <th style={{ padding: '10px 12px' }}>Người thực hiện</th>
-              <th style={{ padding: '10px 12px' }}>Hành động (Action)</th>
-              <th style={{ padding: '10px 12px' }}>Đối tượng tác động</th>
+            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.875rem' }}>
+              <th style={{ padding: '10px 12px' }}>Timestamp</th>
+              <th style={{ padding: '10px 12px' }}>Actor</th>
+              <th style={{ padding: '10px 12px' }}>Action</th>
+              <th style={{ padding: '10px 12px' }}>Target</th>
             </tr>
           </thead>
           <tbody>
-            {Array.isArray(logs) && logs.map((log) => (
+            {logs.map((log) => (
               <tr key={log.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                 <td style={{ padding: '12px', fontSize: '0.85rem', color: '#64748b' }}>
-                  {new Date(log.created_at).toLocaleString('vi-VN')}
+                  {new Date(log.created_at).toLocaleString('en-US')}
                 </td>
                 <td style={{ padding: '12px', fontWeight: 500 }}>
-                  {log.actor_name ? `${log.actor_name} (#${log.actor_id})` : `Tài khoản #${log.actor_id}`}
+                  {log.actor_name ? `${log.actor_name} (#${log.actor_id})` : `User #${log.actor_id}`}
                 </td>
                 <td style={{ padding: '12px' }}>
                   <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '3px 8px', borderRadius: 4, fontFamily: 'monospace', fontSize: '0.85rem' }}>

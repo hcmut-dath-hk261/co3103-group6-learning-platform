@@ -3,6 +3,7 @@ import { useRouter } from '../../router';
 import { useAuth } from '../../auth';
 import { NotificationBell } from '../../components/NotificationBell';
 import { UserManagement } from './UserManagement';
+import { CourseReport } from '../instructor/CourseReport';
 import { ContentReports } from './ContentReports';
 import { AuditLogs } from './AuditLogs';
 import styles from './AdminWorkspace.module.css';
@@ -11,16 +12,18 @@ export function AdminWorkspace() {
   const { navigate } = useRouter();
   const { user, signOut } = useAuth();
 
-  // 4 Tab chuẩn theo đúng bản vẽ Figma của Admin
-  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'reports' | 'audit'>('overview');
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'users' | 'course-reports' | 'reports' | 'audit'
+  >('overview');
 
-  const adminName = user?.full_name || 'Alex Wilson';
-  const avatarText = adminName
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .substring(0, 2)
-    .toUpperCase() || 'AW';
+  const adminName = user?.full_name || 'Admin';
+  const avatarText =
+    adminName
+      .split(' ')
+      .map((w) => w[0])
+      .join('')
+      .substring(0, 2)
+      .toUpperCase() || 'AD';
 
   const handleSignOut = async () => {
     if (signOut) {
@@ -33,17 +36,17 @@ export function AdminWorkspace() {
 
   return (
     <div className={styles.shell}>
-      {/* 1. THANH TOP NAVBAR CHUẨN CỦA QUẢN TRỊ VIÊN */}
       <header className={styles.header}>
-        <div 
-          className={styles.brand} 
+        <button
+          type="button"
+          className={styles.brand}
           onClick={() => setActiveTab('overview')}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
         >
           <span className={styles.brandMark}>C</span>
           <span>CO3103 · Group 6</span>
-        </div>
+        </button>
 
-        {/* Taskbar: Chỉ chuyển đổi giữa các phân hệ Admin & Giảng viên, KHÔNG nhảy sang học viên */}
         <nav className={styles.nav}>
           <button
             type="button"
@@ -60,10 +63,8 @@ export function AdminWorkspace() {
           >
             Admin Workspace
           </button>
-
         </nav>
 
-        {/* Góc phải Profile */}
         <div className={styles.profile}>
           <NotificationBell />
           <span className={styles.avatar}>{avatarText}</span>
@@ -78,7 +79,6 @@ export function AdminWorkspace() {
         </div>
       </header>
 
-      {/* 2. NỘI DUNG CHÍNH THEO TỪNG TAB TRONG FIGMA */}
       <main className={styles.main}>
         <div className={styles.pageIntro}>
           <p className={styles.eyebrow}>ADMIN · REPORTING & AUDIT</p>
@@ -87,25 +87,20 @@ export function AdminWorkspace() {
               <h1 className={styles.pageTitle}>
                 {activeTab === 'overview' && 'Admin Dashboard'}
                 {activeTab === 'users' && 'User Management'}
+                {activeTab === 'course-reports' && 'Course Reports'}
                 {activeTab === 'reports' && 'Content Reports'}
                 {activeTab === 'audit' && 'Audit Log'}
               </h1>
               <p className={styles.pageDesc}>
                 {activeTab === 'overview' && 'Platform overview and operational activity.'}
                 {activeTab === 'users' && 'Manage platform accounts, roles, and account access.'}
+                {activeTab === 'course-reports' && 'Monitor course enrollments, completions, and average scores.'}
                 {activeTab === 'reports' && 'Review reported violations and keep learning spaces safe.'}
                 {activeTab === 'audit' && "Review the platform's account and course activity history."}
               </p>
             </div>
-
-            {activeTab === 'users' && (
-              <button type="button" className={styles.btnPrimary}>
-                + Invite User
-              </button>
-            )}
           </div>
 
-          {/* Hàng Sub-tabs ngang chuẩn Figma */}
           <nav className={styles.subTabs}>
             <button
               type="button"
@@ -123,30 +118,35 @@ export function AdminWorkspace() {
             </button>
             <button
               type="button"
+              className={`${styles.subTabBtn} ${activeTab === 'course-reports' ? styles.subTabBtnActive : ''}`}
+              onClick={() => setActiveTab('course-reports')}
+            >
+              Course Reports
+            </button>
+            <button
+              type="button"
               className={`${styles.subTabBtn} ${activeTab === 'reports' ? styles.subTabBtnActive : ''}`}
               onClick={() => setActiveTab('reports')}
             >
-              Content Reports (#62)
+              Content Reports
             </button>
             <button
               type="button"
               className={`${styles.subTabBtn} ${activeTab === 'audit' ? styles.subTabBtnActive : ''}`}
               onClick={() => setActiveTab('audit')}
             >
-              Audit Log (#62)
+              Audit Log
             </button>
           </nav>
         </div>
 
-        {/* 3. NỘI DUNG TỪNG TAB */}
         {activeTab === 'overview' && (
           <div>
-            {/* 3 Thẻ thống kê chuẩn Figma */}
             <div className={styles.statsOverviewGrid}>
               <div className={styles.statOverviewCard}>
                 <span className={styles.statOverviewLabel}>Total users</span>
                 <span className={styles.statOverviewNumber}>1,248</span>
-                <span className={styles.statOverviewHint}>1,180 students · 62 instructors · 6 admins</span>
+                <span className={styles.statOverviewHint}>1,180 learners · 62 instructors · 6 admins</span>
               </div>
               <div className={styles.statOverviewCard}>
                 <span className={styles.statOverviewLabel}>Platform courses</span>
@@ -156,11 +156,10 @@ export function AdminWorkspace() {
               <div className={styles.statOverviewCard}>
                 <span className={styles.statOverviewLabel}>Pending reviews</span>
                 <span className={styles.statOverviewNumber}>12</span>
-                <span className={styles.statOverviewHint}>Course submissions awaiting approval</span>
+                <span className={styles.statOverviewHint}>Content reports awaiting review</span>
               </div>
             </div>
 
-            {/* Bảng Recent Activity */}
             <div className={styles.tableCard} style={{ marginTop: 24 }}>
               <table className={styles.table}>
                 <thead>
@@ -198,6 +197,7 @@ export function AdminWorkspace() {
         )}
 
         {activeTab === 'users' && <UserManagement />}
+        {activeTab === 'course-reports' && <CourseReport />}
         {activeTab === 'reports' && <ContentReports />}
         {activeTab === 'audit' && <AuditLogs />}
       </main>

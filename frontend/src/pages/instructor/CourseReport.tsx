@@ -1,66 +1,103 @@
 import { useState, useEffect } from 'react';
-import { courseService, type CourseReportData } from '../../services/courseService';
+import { adminService, type AdminCourseReportItem } from '../../services/adminService';
 
-export function CourseReport({ courseId }: { courseId: number | string }) {
-  const [report, setReport] = useState<CourseReportData | null>(null);
+export function CourseReport() {
+  const [courses, setCourses] = useState<AdminCourseReportItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchReport = async () => {
+    const fetchReports = async () => {
       setLoading(true);
       setErrorMessage(null);
       try {
-        const data = await courseService.getCourseReport(courseId);
-        setReport(data);
+        const items = await adminService.getCourseReports();
+        setCourses(items);
       } catch (err: any) {
-        setErrorMessage(err.message || 'Lỗi khi tải báo cáo khoá học');
+        setErrorMessage(
+          err.message || 'Failed to load course reports (/api/admin/courses).'
+        );
       } finally {
         setLoading(false);
       }
     };
 
-    if (courseId) fetchReport();
-  }, [courseId]);
+    fetchReports();
+  }, []);
+
+  const totalEnrolled = courses.reduce((sum, c) => sum + (c.enrolled_count || 0), 0);
+  const totalCompleted = courses.reduce((sum, c) => sum + (c.completed_count || 0), 0);
+  const avgCompletion =
+    courses.length > 0
+      ? Math.round(
+          courses.reduce((sum, c) => sum + (c.completion_rate || 0), 0) / courses.length
+        )
+      : 0;
 
   return (
-    <div style={{ background: '#fff', padding: 20, borderRadius: 8, border: '1px solid #e2e8f0' }}>
-      <h3 style={{ marginTop: 0, marginBottom: 16 }}>Báo cáo số liệu khoá học (#64)</h3>
+    <div style={{ background: '#fff', padding: 24, borderRadius: 8, border: '1px solid #e2e8f0' }}>
+      <h3 style={{ marginTop: 0, marginBottom: 16 }}>Course Performance Reports</h3>
 
       {errorMessage && (
-        <div style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}>
+        <div
+          role="alert"
+          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+        >
           ⚠️ {errorMessage}
         </div>
       )}
 
       {loading ? (
-        <p style={{ color: '#64748b' }}>Đang tổng hợp dữ liệu báo cáo...</p>
-      ) : report ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-          {/* Card 1: Số ghi danh */}
-          <div style={{ padding: 18, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-            <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Tổng số ghi danh</span>
-            <h2 style={{ margin: '8px 0 0', color: '#2563eb', fontSize: '28px' }}>{report.total_enrollments}</h2>
-            <small style={{ color: '#94a3b8' }}>học viên tham gia</small>
+        <p style={{ color: '#64748b' }}>Loading course reports...</p>
+      ) : courses.length === 0 && !errorMessage ? (
+        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No course report data available.</p>
+      ) : courses.length > 0 ? (
+        <>
+          {/* Thẻ tổng quan */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 }}>
+            <div style={{ padding: 16, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Total Enrollments</span>
+              <h2 style={{ margin: '6px 0 0', color: '#2563eb', fontSize: '26px' }}>{totalEnrolled}</h2>
+            </div>
+            <div style={{ padding: 16, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Total Completions</span>
+              <h2 style={{ margin: '6px 0 0', color: '#16a34a', fontSize: '26px' }}>{totalCompleted}</h2>
+            </div>
+            <div style={{ padding: 16, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Avg Completion Rate</span>
+              <h2 style={{ margin: '6px 0 0', color: '#d97706', fontSize: '26px' }}>{avgCompletion}%</h2>
+            </div>
           </div>
 
-          {/* Card 2: Tỉ lệ hoàn thành */}
-          <div style={{ padding: 18, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-            <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Tỉ lệ hoàn thành</span>
-            <h2 style={{ margin: '8px 0 0', color: '#16a34a', fontSize: '28px' }}>{report.completion_rate}%</h2>
-            <small style={{ color: '#94a3b8' }}>tiến độ trung bình</small>
-          </div>
-
-          {/* Card 3: Điểm trung bình */}
-          <div style={{ padding: 18, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-            <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Điểm trung bình bài tập</span>
-            <h2 style={{ margin: '8px 0 0', color: '#d97706', fontSize: '28px' }}>{report.average_grade} / 10</h2>
-            <small style={{ color: '#94a3b8' }}>tổng hợp từ các bài nộp</small>
-          </div>
-        </div>
-      ) : (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>Chưa có dữ liệu thống kê cho khoá học này.</p>
-      )}
+          {/* Bảng chi tiết theo từng khoá học */}
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <thead>
+              <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.875rem' }}>
+                <th style={{ padding: '12px' }}>Course Title</th>
+                <th style={{ padding: '12px', textAlign: 'right' }}>Enrolled</th>
+                <th style={{ padding: '12px', textAlign: 'right' }}>Completed</th>
+                <th style={{ padding: '12px', textAlign: 'right' }}>Completion Rate</th>
+                <th style={{ padding: '12px', textAlign: 'right' }}>Average Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {courses.map((course, idx) => (
+                <tr key={course.course_id || course.id || idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <td style={{ padding: '12px', fontWeight: 500 }}>{course.title}</td>
+                  <td style={{ padding: '12px', textAlign: 'right' }}>{course.enrolled_count}</td>
+                  <td style={{ padding: '12px', textAlign: 'right' }}>{course.completed_count}</td>
+                  <td style={{ padding: '12px', textAlign: 'right' }}>{course.completion_rate}%</td>
+                  <td style={{ padding: '12px', textAlign: 'right', fontWeight: 500 }}>
+                    {course.average_score !== null && course.average_score !== undefined
+                      ? course.average_score
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
     </div>
   );
 }
