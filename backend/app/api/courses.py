@@ -9,10 +9,13 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Form, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
+from pydantic import AfterValidator
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
+from app import storage
 from app.auth import CurrentUser, OptionalUser, require_role
 from app.db import get_session
 from app.errors import ApiError
@@ -56,6 +59,7 @@ from app.schemas.courses import (
     MaterialUpdate,
     MyCourseListParams,
     TopicOut,
+    _trimmed_title,
 )
 
 router = APIRouter(tags=["courses"])
@@ -410,7 +414,6 @@ def read_course_enrolment(
 
     return _build_enrolment_out(session, enrolment)
 
-
 def _mark_recommendation_enrolled(
     session: Session, user_id: int, course_id: int, now: datetime
 ) -> None:
@@ -439,6 +442,23 @@ def _mark_recommendation_enrolled(
         )
     ):
         row.enrolled_at = now
+
+
+def _mark_recommendation_enrolled(
+    session: Session, user_id: int, course_id: int, now: datetime
+) -> None:
+    """Điền enrolled_at cho dòng gợi ý gần nhất của khoá này khi học viên ghi danh."""
+    latest = session.scalar(
+        select(Recommendation)
+        .where(
+            Recommendation.user_id == user_id,
+            Recommendation.course_id == course_id,
+            Recommendation.enrolled_at.is_(None),
+        )
+        .order_by(Recommendation.created_at.desc(), Recommendation.id.desc())
+    )
+    if latest is not None:
+        latest.enrolled_at = now
 
 
 @router.post("/courses/{course_id}/enrol", response_model=EnrolmentOut)
@@ -557,6 +577,24 @@ def update_enrolment_resume_position(
     return _build_enrolment_out(session, enrolment)
 
 
+def _require_content_access(session: Session, user: User, course: Course, not_found: str) -> None:
+    """Quyền đọc nội dung bài học: học viên đang học hoặc đã học xong, chủ khoá và quản trị."""
+    # Giảng viên chủ khoá và quản trị được xem trước kể cả khi chưa xuất bản và chưa ghi danh.
+    if _can_see_unpublished(user, course):
+        return
+    if course.status != CourseStatus.PUBLISHED:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", not_found)
+    enrolment = session.scalar(
+        select(Enrolment).where(
+            Enrolment.user_id == user.id,
+            Enrolment.course_id == course.id,
+            Enrolment.status.in_((EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED)),
+        )
+    )
+    if enrolment is None:
+        raise ApiError(status.HTTP_409_CONFLICT, "not_enrolled", "Not enrolled in this course")
+
+
 @router.get("/lessons/{lesson_id}", response_model=LessonDetailOut)
 def read_lesson(
     lesson_id: int,
@@ -573,21 +611,7 @@ def read_lesson(
         raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Lesson not found")
 
     lesson, chapter, course = row
-
-    # Giảng viên chủ khoá và quản trị được xem trước kể cả khi chưa xuất bản và chưa ghi danh.
-    is_preview = _can_see_unpublished(user, course)
-    if not is_preview:
-        if course.status != CourseStatus.PUBLISHED:
-            raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Lesson not found")
-        enrolment = session.scalar(
-            select(Enrolment).where(
-                Enrolment.user_id == user.id,
-                Enrolment.course_id == course.id,
-                Enrolment.status.in_((EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED)),
-            )
-        )
-        if enrolment is None:
-            raise ApiError(status.HTTP_409_CONFLICT, "not_enrolled", "Not enrolled in this course")
+    _require_content_access(session, user, course, "Lesson not found")
 
     materials = session.scalars(
         select(Material).where(Material.lesson_id == lesson.id).order_by(Material.position)
@@ -992,8 +1016,28 @@ def _build_lesson_detail(session: Session, lesson: Lesson, course_id: int) -> Le
     )
 
 
-def _validate_material_content(kind: MaterialKind, body: str | None, url: str | None) -> None:
-    if kind == MaterialKind.TEXT:
+def _validate_material_content(
+    kind: MaterialKind,
+    body: str | None,
+    url: str | None,
+    current_kind: MaterialKind | None = None,
+) -> None:
+    # Học liệu dạng file chỉ tạo qua route upload, và không đổi sang loại khác hay ngược lại.
+    if MaterialKind.FILE in (kind, current_kind):
+        if kind != current_kind:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "invalid_material_content",
+                "File materials are uploaded through POST /api/lessons/{lesson_id}/materials/file"
+                " and cannot change kind",
+            )
+        if body is not None or url is not None:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "invalid_material_content",
+                "File material requires a null body and a null url",
+            )
+    elif kind == MaterialKind.TEXT:
         if body is None or not body.strip() or url is not None:
             raise ApiError(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -1073,9 +1117,11 @@ def delete_chapter(
 ) -> Response:
     chapter, course = _get_owned_chapter(session, chapter_id, user)
     _ensure_no_enrolments(session, course.id)
+    keys = _file_keys(session, Lesson.chapter_id == chapter.id)
     session.delete(chapter)
     course.updated_at = datetime.now(UTC)
     session.commit()
+    _delete_files(keys)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -1154,9 +1200,11 @@ def delete_lesson(
 ) -> Response:
     lesson, _chapter, course = _get_owned_lesson(session, lesson_id, user)
     _ensure_no_enrolments(session, course.id)
+    keys = _file_keys(session, Lesson.id == lesson.id)
     session.delete(lesson)
     course.updated_at = datetime.now(UTC)
     session.commit()
+    _delete_files(keys)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -1206,7 +1254,7 @@ def update_material(
     resulting_kind = body.kind if body.kind is not None else material.kind
     resulting_body = body.body if "body" in body.model_fields_set else material.body
     resulting_url = body.url if "url" in body.model_fields_set else material.url
-    _validate_material_content(resulting_kind, resulting_body, resulting_url)
+    _validate_material_content(resulting_kind, resulting_body, resulting_url, material.kind)
 
     if body.position is not None and body.position != material.position:
         taken = session.scalar(
@@ -1242,7 +1290,116 @@ def delete_material(
 ) -> Response:
     material, _lesson, _chapter, course = _get_owned_material(session, material_id, user)
     _ensure_no_enrolments(session, course.id)
+    keys = [material.file_key] if material.file_key else []
     session.delete(material)
     course.updated_at = datetime.now(UTC)
     session.commit()
+    _delete_files(keys)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- File materials (#64) ----------
+
+
+def _file_keys(session: Session, condition) -> list[str]:
+    return list(
+        session.scalars(
+            select(Material.file_key)
+            .join(Lesson, Lesson.id == Material.lesson_id)
+            .where(condition, Material.file_key.is_not(None))
+        )
+    )
+
+
+def _delete_files(keys: list[str]) -> None:
+    # Chỉ xoá file sau khi database đã commit, để lỗi giữa chừng không để lại dòng trỏ vào một
+    # file đã mất.
+    for key in keys:
+        storage.delete(key)
+
+
+def _commit_or_drop_file(session: Session, key: str) -> None:
+    try:
+        session.commit()
+    except BaseException:
+        storage.delete(key)
+        raise
+
+
+@router.post(
+    "/lessons/{lesson_id}/materials/file",
+    response_model=MaterialOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def upload_file_material(
+    lesson_id: int,
+    position: Annotated[int, Form(ge=1)],
+    title: Annotated[str, Form(min_length=1, max_length=200), AfterValidator(_trimmed_title)],
+    file: UploadFile,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> MaterialOut:
+    lesson, _chapter, course = _get_owned_lesson(session, lesson_id, user)
+    taken = session.scalar(
+        select(exists().where(Material.lesson_id == lesson.id, Material.position == position))
+    )
+    if taken:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "position_taken", "Material position is already taken"
+        )
+
+    key = storage.save_upload(file)
+    material = Material(
+        lesson_id=lesson.id,
+        position=position,
+        kind=MaterialKind.FILE,
+        title=title,
+        file_key=key,
+    )
+    session.add(material)
+    course.updated_at = datetime.now(UTC)
+    _commit_or_drop_file(session, key)
+    return MaterialOut.model_validate(material)
+
+
+@router.put("/materials/{material_id}/file", response_model=MaterialOut)
+def replace_material_file(
+    material_id: int,
+    file: UploadFile,
+    session: Annotated[Session, Depends(get_session)],
+    user: Authors,
+) -> MaterialOut:
+    material, _lesson, _chapter, course = _get_owned_material(session, material_id, user)
+    if material.kind != MaterialKind.FILE:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "not_a_file_material", "Only a file material has a file"
+        )
+
+    old_key = material.file_key
+    material.file_key = storage.save_upload(file)
+    course.updated_at = datetime.now(UTC)
+    _commit_or_drop_file(session, material.file_key)
+    _delete_files([old_key] if old_key else [])
+    return MaterialOut.model_validate(material)
+
+
+@router.get("/materials/{material_id}/file", response_class=FileResponse)
+def download_material_file(
+    material_id: int,
+    session: Annotated[Session, Depends(get_session)],
+    user: CurrentUser,
+) -> FileResponse:
+    row = session.execute(
+        select(Material, Course)
+        .join(Lesson, Lesson.id == Material.lesson_id)
+        .join(Chapter, Chapter.id == Lesson.chapter_id)
+        .join(Course, Course.id == Chapter.course_id)
+        .where(Material.id == material_id)
+    ).first()
+    if row is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Material not found")
+    material, course = row
+    _require_content_access(session, user, course, "Material not found")
+    if material.file_key is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "not_found", "Material has no file")
+    return storage.download(material.file_key)

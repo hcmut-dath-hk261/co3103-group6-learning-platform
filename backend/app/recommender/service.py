@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.courses import Course, CourseLevel, CourseStatus, Enrolment
+from app.models.courses import Course, CourseStatus, Enrolment
 from app.models.recommender import (
     Algorithm,
     CourseTopic,
@@ -69,9 +69,6 @@ def _reason_for(
     return f"Also worth a look: this course teaches {topic.name}."
 
 
-_LEVEL_ORDER = {CourseLevel.BEGINNER: 0, CourseLevel.INTERMEDIATE: 1, CourseLevel.ADVANCED: 2}
-
-
 def log_baselines(
     session: Session,
     user: User,
@@ -82,14 +79,16 @@ def log_baselines(
 
     Hai baseline chạy trên cùng trạng thái học viên nhưng không hiện ra cho học viên, chỉ ghi
     để so sánh. Chúng không xét chủ đề nên score (track_order) và reason_topic_id để rỗng.
-    Thứ tự lộ trình chuẩn của baseline 2: cấp độ khoá học từ dễ đến khó, rồi theo course id.
+    Thứ tự lộ trình chuẩn của baseline 2: theo course id. Seed chèn khoá đúng theo thứ tự dòng
+    trong courses.csv nên id tăng theo thứ tự đó, giống bộ mô phỏng M1 (#75).
     Không commit: người gọi commit chung với các dòng cá nhân hoá.
     """
-    catalog = session.execute(
-        select(Course.id, Course.level).where(Course.status == CourseStatus.PUBLISHED)
-    ).all()
-    catalog_ids = [cid for cid, _ in catalog]
-    track_order = [cid for cid, level in sorted(catalog, key=lambda r: (_LEVEL_ORDER[r[1]], r[0]))]
+    catalog_ids = list(
+        session.scalars(
+            select(Course.id).where(Course.status == CourseStatus.PUBLISHED).order_by(Course.id)
+        )
+    )
+    track_order = catalog_ids
     learner_courses = list(
         session.scalars(select(Enrolment.course_id).where(Enrolment.user_id == user.id))
     )

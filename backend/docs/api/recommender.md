@@ -77,6 +77,8 @@ When a learner enrols in a course, `enrolled_at` is filled on every row of that 
 
 ## Learner mastery
 
+A topic the learner has never answered a question on has no row and is not listed; the recommender treats it as mastery 0.
+
 `GET /api/me/mastery` returns the signed-in learner's current mastery of every topic with at least one graded quiz answer, from `topic_mastery`. The list is sorted by `mastery` ascending (ties by topic `id`), so the weakest topics come first and the UI can take the first N. A learner with no quiz result gets `[]`. It is not paginated: it holds at most one item per seeded topic.
 
 Example answer:
