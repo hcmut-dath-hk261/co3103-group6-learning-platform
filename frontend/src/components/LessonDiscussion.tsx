@@ -72,11 +72,19 @@ export function LessonDiscussion({ lessonId }: { lessonId: number }) {
   }
 
   async function loadMorePosts(threadId: number) {
-    if (loadingMore) return
+    if (loadingMore || busy) return
     setLoadingMore(true)
     try {
       const page = await fetchThreadPosts(threadId, postPage + 1)
-      if (openThreadIdRef.current === threadId) { setPosts((current) => [...current, ...page.items]); setPostTotal(page.total); setPostPage(page.page) }
+      if (openThreadIdRef.current === threadId) {
+        setPosts((current) => {
+          const existingIds = new Set(current.map((post) => post.id))
+          const newPosts = page.items.filter((post) => !existingIds.has(post.id))
+          return [...current, ...newPosts].sort((left, right) => left.id - right.id)
+        })
+        setPostTotal(page.total)
+        setPostPage(page.page)
+      }
     } catch (cause) { if (openThreadIdRef.current === threadId) setError(cause instanceof Error ? cause.message : 'Could not load more replies.') }
     finally { setLoadingMore(false) }
   }
@@ -108,12 +116,15 @@ export function LessonDiscussion({ lessonId }: { lessonId: number }) {
   async function answerThread(event: FormEvent<HTMLFormElement>, threadId: number) {
     event.preventDefault()
     const body = reply.trim()
-    if (!body || busy) return
+    if (!body || busy || loadingPosts || loadingMore) return
     setBusy(true)
     setError('')
     try {
       const post = await createThreadPost(threadId, body)
-      setPosts((current) => [...current, post])
+      if (openThreadIdRef.current === threadId) {
+        setPosts((current) => [...current, post])
+        setPostTotal((current) => current + 1)
+      }
       setReply('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not post your reply.')
@@ -133,8 +144,8 @@ export function LessonDiscussion({ lessonId }: { lessonId: number }) {
       <p className={styles.threadBody}>{thread.body}</p>
       {openThreadId === thread.id && <div className={styles.threadDetail}>
         {loadingPosts ? <p className={styles.empty}>Loading replies…</p> : posts.length ? <div className={styles.postList}>{posts.map((post) => <article className={styles.post} key={post.id}><div><p>{post.body}</p><small>{post.author_name ?? 'Learner'} · {stamp(post.created_at)}</small></div><ContentReportAction targetType="post" targetId={post.id} targetLabel="post" /></article>)}</div> : <p className={styles.empty}>No replies yet. Start the conversation.</p>}
-        {posts.length < postTotal && <button className={styles.askButton} type="button" disabled={loadingMore} onClick={() => void loadMorePosts(thread.id)}>{loadingMore ? 'Loading…' : `Show more replies (${posts.length} of ${postTotal})`}</button>}
-        <form className={styles.replyForm} onSubmit={(event) => void answerThread(event, thread.id)}><label htmlFor={`reply-${thread.id}`}>Your reply</label><textarea id={`reply-${thread.id}`} value={reply} onChange={(event) => setReply(event.target.value)} rows={3} required /><button type="submit" disabled={busy || !reply.trim()}>{busy ? 'Posting…' : 'Post reply'}</button></form>
+        {posts.length < postTotal && <button className={styles.askButton} type="button" disabled={loadingMore || busy} onClick={() => void loadMorePosts(thread.id)}>{loadingMore ? 'Loading…' : `Show more replies (${posts.length} of ${postTotal})`}</button>}
+        <form className={styles.replyForm} onSubmit={(event) => void answerThread(event, thread.id)}><label htmlFor={`reply-${thread.id}`}>Your reply</label><textarea id={`reply-${thread.id}`} value={reply} onChange={(event) => setReply(event.target.value)} rows={3} required /><button type="submit" disabled={busy || loadingPosts || loadingMore || !reply.trim()}>{busy ? 'Posting…' : 'Post reply'}</button></form>
       </div>}
     </article>)}</div> : !showQuestionForm && <p className={styles.empty}>No questions yet. Start a discussion about this lesson.</p>}
     {!loading && threads.length < threadTotal && <button className={styles.askButton} type="button" disabled={loadingMore} onClick={() => void loadMoreThreads()}>{loadingMore ? 'Loading…' : `Show more discussions (${threads.length} of ${threadTotal})`}</button>}
