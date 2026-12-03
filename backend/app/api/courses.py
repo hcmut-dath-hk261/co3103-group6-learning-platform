@@ -414,6 +414,7 @@ def read_course_enrolment(
 
     return _build_enrolment_out(session, enrolment)
 
+
 def _mark_recommendation_enrolled(
     session: Session, user_id: int, course_id: int, now: datetime
 ) -> None:
