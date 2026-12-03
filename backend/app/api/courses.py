@@ -445,23 +445,6 @@ def _mark_recommendation_enrolled(
         row.enrolled_at = now
 
 
-def _mark_recommendation_enrolled(
-    session: Session, user_id: int, course_id: int, now: datetime
-) -> None:
-    """Điền enrolled_at cho dòng gợi ý gần nhất của khoá này khi học viên ghi danh."""
-    latest = session.scalar(
-        select(Recommendation)
-        .where(
-            Recommendation.user_id == user_id,
-            Recommendation.course_id == course_id,
-            Recommendation.enrolled_at.is_(None),
-        )
-        .order_by(Recommendation.created_at.desc(), Recommendation.id.desc())
-    )
-    if latest is not None:
-        latest.enrolled_at = now
-
-
 @router.post("/courses/{course_id}/enrol", response_model=EnrolmentOut)
 def enrol_course(
     course_id: int,
