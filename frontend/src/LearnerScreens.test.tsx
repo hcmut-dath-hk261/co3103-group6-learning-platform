@@ -98,7 +98,7 @@ test('lesson page offers a download for a file material', async () => {
 
 test('downloadMaterialFile sends the token and saves the file under its name', async () => {
   localStorage.setItem('co3103.auth.session', JSON.stringify({ access_token: 'tok', user: { id: 1 } }))
-  const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(['%PDF']), { status: 200 }))
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(['%PDF']) })
   vi.stubGlobal('fetch', fetchMock)
   const createObjectURL = vi.fn(() => 'blob:material')
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
@@ -115,7 +115,7 @@ test('downloadMaterialFile sends the token and saves the file under its name', a
 })
 
 test('downloadMaterialFile reports the API error message', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'not_found', message: 'Material not found' } }), { status: 404 })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: { code: 'not_found', message: 'Material not found' } }) }))
   const { downloadMaterialFile } = await import('./learnerData')
   await expect(downloadMaterialFile({ id: 9, lesson_id: 1, position: 1, kind: 'file', title: 'x', body: null, url: null, file_name: 'x.pdf' })).rejects.toThrow('Material not found')
   vi.unstubAllGlobals()
