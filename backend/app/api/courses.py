@@ -418,7 +418,11 @@ def read_course_enrolment(
 def _mark_recommendation_enrolled(
     session: Session, user_id: int, course_id: int, now: datetime
 ) -> None:
-    """Điền enrolled_at cho dòng gợi ý gần nhất của khoá này khi học viên ghi danh."""
+    """Điền enrolled_at cho mọi dòng của khoá này trong lần gợi ý gần nhất khi học viên ghi danh.
+
+    Cả dòng cá nhân hoá lẫn dòng baseline cùng batch_id đều được đánh dấu, để tỉ lệ làm theo
+    của từng thuật toán đo trên cùng một lần gợi ý.
+    """
     latest = session.scalar(
         select(Recommendation)
         .where(
@@ -428,8 +432,17 @@ def _mark_recommendation_enrolled(
         )
         .order_by(Recommendation.created_at.desc(), Recommendation.id.desc())
     )
-    if latest is not None:
-        latest.enrolled_at = now
+    if latest is None:
+        return
+    for row in session.scalars(
+        select(Recommendation).where(
+            Recommendation.user_id == user_id,
+            Recommendation.course_id == course_id,
+            Recommendation.batch_id == latest.batch_id,
+            Recommendation.enrolled_at.is_(None),
+        )
+    ):
+        row.enrolled_at = now
 
 
 @router.post("/courses/{course_id}/enrol", response_model=EnrolmentOut)

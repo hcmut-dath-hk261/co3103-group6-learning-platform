@@ -99,7 +99,10 @@ def test_each_recommendation_names_a_topic_and_has_one_row(client, db_session):
     assert response.status_code == 201
     assert len(body["items"]) == 3
     rows = db_session.scalars(
-        select(Recommendation).where(Recommendation.user_id == learner.id)
+        select(Recommendation).where(
+            Recommendation.user_id == learner.id,
+            Recommendation.algorithm == Algorithm.PERSONALIZED,
+        )
     ).all()
     assert len(rows) == 3
     for item in body["items"]:
