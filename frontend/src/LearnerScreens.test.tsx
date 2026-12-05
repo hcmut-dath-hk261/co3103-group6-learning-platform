@@ -35,3 +35,42 @@ test('quiz result returns to the saved lesson position', async () => {
   await waitFor(() => expect(window.location.pathname).toBe('/courses/1/lessons/102'))
   expect(await screen.findByRole('heading', { level: 1, name: 'Style with CSS' })).toBeInTheDocument()
 })
+
+test('reuses the open assignment attempt after a file upload fails', async () => {
+  vi.stubEnv('VITE_AUTH_API_MODE', 'mock')
+  const learnerData = await import('./learnerData')
+  const attempt = {
+    id: 123, assessment_id: 9901, user_id: 1, status: 'in_progress' as const,
+    started_at: new Date().toISOString(), submitted_at: null, score: null, max_score: null,
+    file_key: null, feedback: null, graded_by_id: null, graded_at: null, answers: [],
+  }
+  vi.spyOn(learnerData, 'fetchAssessment').mockResolvedValue({
+    id: 9901, course_id: 1, chapter_id: 1, kind: 'assignment', title: 'Assignment', instructions: '',
+    due_at: null, max_attempts: null, is_published: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), questions: [],
+  })
+  vi.spyOn(learnerData, 'fetchAssignmentAttempt').mockResolvedValue(null)
+  const start = vi.spyOn(learnerData, 'startAssignmentAttempt').mockResolvedValue(attempt)
+  const upload = vi.spyOn(learnerData, 'uploadAssignmentFile')
+    .mockRejectedValueOnce(new Error('File exceeds 20 MB'))
+    .mockResolvedValueOnce({ ...attempt, file_key: 'assignments/answer.zip' })
+  vi.spyOn(learnerData, 'submitAssignmentAttempt').mockResolvedValue({ ...attempt, status: 'submitted', file_key: 'assignments/answer.zip', submitted_at: new Date().toISOString() })
+
+  const [{ default: LearnerScreens }, { Router }, { AuthProvider }] = await Promise.all([
+    import('./LearnerScreens'), import('./router'), import('./auth'),
+  ])
+  window.history.replaceState(null, '', '/courses/1/assignments/9901')
+  render(<Router><AuthProvider><LearnerScreens /></AuthProvider></Router>)
+
+  const firstFile = new File(['large'], 'large.zip')
+  fireEvent.change(await screen.findByLabelText('Choose a file'), { target: { files: [firstFile] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit assignment' }))
+  expect(await screen.findByText('File exceeds 20 MB')).toBeInTheDocument()
+  expect(screen.getByText(/Attempt started/)).toBeInTheDocument()
+
+  fireEvent.change(screen.getByLabelText('Choose a file'), { target: { files: [new File(['small'], 'small.zip')] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit assignment' }))
+  expect(await screen.findByText(/Submitted · Awaiting grading/)).toBeInTheDocument()
+  expect(start).toHaveBeenCalledTimes(1)
+  expect(upload).toHaveBeenCalledTimes(2)
+  expect(upload.mock.calls[1][0]).toBe(attempt.id)
+})
