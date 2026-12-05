@@ -8,7 +8,7 @@ function stamp(value: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-export function LessonDiscussion({ lessonId }: { lessonId: number }) {
+export function LessonDiscussion({ lessonId, allowQuestions = true }: { lessonId: number; allowQuestions?: boolean }) {
   const [threads, setThreads] = useState<Thread[]>([])
   const [posts, setPosts] = useState<DiscussionPost[]>([])
   const [openThreadId, setOpenThreadId] = useState<number | null>(null)
@@ -132,7 +132,7 @@ export function LessonDiscussion({ lessonId }: { lessonId: number }) {
   }
 
   return <section className={styles.discussion} aria-labelledby="lesson-discussion-title">
-    <div className={styles.heading}><div><p className={styles.eyebrow}>{useMockAuth ? 'DISCUSSION · DEMO DATA' : 'LEARN TOGETHER'}</p><h2 id="lesson-discussion-title">Lesson discussion</h2></div><button className={styles.askButton} type="button" onClick={() => { setShowQuestionForm((value) => !value); setError('') }}>{showQuestionForm ? 'Cancel' : 'Ask a question'}</button></div>
+    <div className={styles.heading}><div><p className={styles.eyebrow}>{useMockAuth ? 'DISCUSSION · DEMO DATA' : allowQuestions ? 'LEARN TOGETHER' : 'LEARNER QUESTIONS'}</p><h2 id="lesson-discussion-title">Lesson discussion</h2></div>{allowQuestions && <button className={styles.askButton} type="button" onClick={() => { setShowQuestionForm((value) => !value); setError('') }}>{showQuestionForm ? 'Cancel' : 'Ask a question'}</button>}</div>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {showQuestionForm && <form className={styles.questionForm} onSubmit={(event) => void askQuestion(event)}>
       <label>Question title<input value={questionTitle} onChange={(event) => setQuestionTitle(event.target.value)} maxLength={200} required /></label>
@@ -147,7 +147,7 @@ export function LessonDiscussion({ lessonId }: { lessonId: number }) {
         {posts.length < postTotal && <button className={styles.askButton} type="button" disabled={loadingMore || busy} onClick={() => void loadMorePosts(thread.id)}>{loadingMore ? 'Loading…' : `Show more replies (${posts.length} of ${postTotal})`}</button>}
         <form className={styles.replyForm} onSubmit={(event) => void answerThread(event, thread.id)}><label htmlFor={`reply-${thread.id}`}>Your reply</label><textarea id={`reply-${thread.id}`} value={reply} onChange={(event) => setReply(event.target.value)} rows={3} required /><button type="submit" disabled={busy || loadingPosts || loadingMore || !reply.trim()}>{busy ? 'Posting…' : 'Post reply'}</button></form>
       </div>}
-    </article>)}</div> : !showQuestionForm && <p className={styles.empty}>No questions yet. Start a discussion about this lesson.</p>}
+    </article>)}</div> : !showQuestionForm && <p className={styles.empty}>{allowQuestions ? 'No questions yet. Start a discussion about this lesson.' : 'No learner questions on this lesson yet.'}</p>}
     {!loading && threads.length < threadTotal && <button className={styles.askButton} type="button" disabled={loadingMore} onClick={() => void loadMoreThreads()}>{loadingMore ? 'Loading…' : `Show more discussions (${threads.length} of ${threadTotal})`}</button>}
   </section>
 }
