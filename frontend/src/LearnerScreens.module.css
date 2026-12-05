@@ -111,6 +111,7 @@
 .courseDetailSummary { max-width: 700px; margin: 8px 0 9px; color: #68758a; font-size: .8rem; line-height: 1.6; }
 .courseFacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: #7b8799; font-size: .67rem; }
 .courseFacts i { width: 3px; height: 3px; border-radius: 50%; background: #aeb7c5; }
+.contentReport { display: flex; align-items: center; margin-top: 6px; }
 .courseTabs { display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid #e2e7ef; }
 .courseTabs button { min-height: 40px; flex: 0 0 auto; padding: 0 0 1px; border: 0; border-bottom: 2px solid transparent; color: #667085; background: transparent; font-size: .74rem; cursor: pointer; }
 .courseTabs button:hover { color: #315fe8; }

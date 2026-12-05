@@ -12,7 +12,7 @@ export type Notification = {
   created_at: string
 }
 
-export type ReportTarget = 'thread' | 'post'
+export type ReportTarget = 'thread' | 'post' | 'lesson' | 'course'
 export type ContentReport = {
   id: number
   reporter_id: number
