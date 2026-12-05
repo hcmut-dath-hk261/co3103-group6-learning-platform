@@ -6,10 +6,10 @@ import { Link, useRouter } from './router'
 import { fetchNotifications, markNotificationRead, type Notification } from './services/interactionService'
 import { LessonDiscussion } from './components/LessonDiscussion'
 import {
-  completeLesson, enrolInCourse, fetchAssessment, fetchAssessments, fetchCatalog, fetchCompletedQuizIds,
+  completeLesson, downloadMaterialFile, enrolInCourse, fetchAssessment, fetchAssessments, fetchCatalog, fetchCompletedQuizIds,
   fetchAssignmentAttempt, fetchCourse, fetchEnrolment, fetchInProgressAttempt, fetchLesson, fetchMyEnrolments, fetchMyMastery, fetchRecommendations, fetchTopics,
   saveAttemptAnswers, simulateAssignmentGrade, startAssignmentAttempt, startAttempt, submitAssignmentAttempt, submitAttempt, updateLastLesson, uploadAssignmentFile,
-  type Assessment, type AssessmentSummary, type Attempt, type Course, type CourseDetail, type Enrolment, type LessonDetail,
+  type Assessment, type AssessmentSummary, type Attempt, type Course, type CourseDetail, type Enrolment, type LessonDetail, type Material,
   type Recommendation, type Topic, type TopicMastery,
 } from './learnerData'
 import styles from './LearnerScreens.module.css'
@@ -162,6 +162,28 @@ function VideoMaterial({ url, title }: { url: string; title: string }) {
   if (source.kind === 'file') return <video className={styles.lessonVideo} controls preload="metadata"><source src={source.src} />Your browser does not support video playback.</video>
   if (source.kind === 'embed') return <div className={styles.videoFrame}><iframe src={source.src} title={title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen loading="lazy" /></div>
   return <a className={styles.videoLink} href={source.src} target="_blank" rel="noreferrer">Open video: {title} <span aria-hidden="true">↗</span></a>
+}
+
+function FileMaterial({ material }: { material: Material }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!material.file_name) return <p className={styles.mediaError}>A file has not been uploaded for this material.</p>
+  async function download() {
+    setBusy(true)
+    setError('')
+    try {
+      await downloadMaterialFile(material)
+    } catch (cause) {
+      setError(errorMessage(cause, 'The file could not be downloaded. Please try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className={styles.fileMaterial}>
+    <span className={styles.fileMaterialName}><span aria-hidden="true">📄</span> {material.file_name}</span>
+    <Button variant="secondary" disabled={busy} onClick={download}>{busy ? 'Downloading…' : 'Download file'}</Button>
+    {error && <p className={styles.mediaError} role="alert">{error}</p>}
+  </div>
 }
 
 function CourseCard({ course, action = 'View course' }: { course: Course; action?: string }) {
@@ -501,7 +523,7 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
           <p className={styles.lessonLead}>{lesson.summary}</p>
           {lesson.materials.map((material) => <section className={styles.material} key={material.id}>
             <h2>{material.title}</h2>
-            {material.kind === 'video' ? material.url ? <VideoMaterial url={material.url} title={material.title} /> : <p className={styles.mediaError}>A video URL has not been added for this material.</p> : <div className={styles.materialBody}>{renderTextMaterial(material.body ?? '')}</div>}
+            {material.kind === 'video' ? material.url ? <VideoMaterial url={material.url} title={material.title} /> : <p className={styles.mediaError}>A video URL has not been added for this material.</p> : material.kind === 'file' ? <FileMaterial material={material} /> : <div className={styles.materialBody}>{renderTextMaterial(material.body ?? '')}</div>}
           </section>)}
           {error && <ErrorNotice message={error} />}
           <div className={styles.lessonFooter}>
