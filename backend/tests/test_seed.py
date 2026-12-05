@@ -37,9 +37,9 @@ seedtest-basics,Learn the basics,seedtest.loops,0.7
 seedtest-basics,Learn the basics,seedtest.functions,0.6
 """
 
-COURSES_CSV = """slug,title,level,summary,teaches,requires
-seedtest-python,Seed test Python,beginner,"Loops, then functions",seedtest.loops;seedtest.functions,
-seedtest-next,Seed test next,intermediate,Functions again,seedtest.functions,seedtest.loops
+COURSES_CSV = """slug,title,level,summary,teaches,requires,weight
+seedtest-python,Seed test Python,beginner,"Loops, functions",seedtest.loops;seedtest.functions,,0.4
+seedtest-next,Seed test next,intermediate,Functions again,seedtest.functions,seedtest.loops,1.0
 """
 
 
@@ -198,7 +198,7 @@ def test_first_run_generates_published_courses_from_template(db_session, trial_a
     course = db_session.scalars(select(Course).where(Course.slug == "seedtest-python")).one()
     assert (course.title, course.summary, course.level) == (
         "Seed test Python",
-        "Loops, then functions",
+        "Loops, functions",
         "beginner",
     )
     assert course.instructor_id == instructor_id
@@ -257,6 +257,34 @@ def test_first_run_generates_published_courses_from_template(db_session, trial_a
             assert len(correct) == expected
 
 
+def _weights(session, course_id: int) -> dict[tuple[str, TopicRole], float]:
+    rows = session.execute(
+        select(Topic.slug, CourseTopic.role, CourseTopic.weight)
+        .join(CourseTopic, CourseTopic.topic_id == Topic.id)
+        .where(CourseTopic.course_id == course_id)
+    )
+    return {(slug, role): weight for slug, role, weight in rows}
+
+
+def test_taught_topics_take_the_course_weight_and_requires_stay_at_one(
+    db_session, trial_accounts, seed_dir
+):
+    seed(db_session, seed_dir)
+
+    survey, following = (
+        db_session.scalars(select(Course.id).where(Course.slug == slug)).one()
+        for slug in ("seedtest-python", "seedtest-next")
+    )
+    assert _weights(db_session, survey) == {
+        ("seedtest.loops", TopicRole.TEACHES): 0.4,
+        ("seedtest.functions", TopicRole.TEACHES): 0.4,
+    }
+    assert _weights(db_session, following) == {
+        ("seedtest.functions", TopicRole.TEACHES): 1.0,
+        ("seedtest.loops", TopicRole.REQUIRES): 1.0,
+    }
+
+
 def test_existing_course_is_left_as_it_is(db_session, trial_accounts, seed_dir):
     seed(db_session, seed_dir)
     course = db_session.scalars(select(Course).where(Course.slug == "seedtest-python")).one()
@@ -274,11 +302,18 @@ def test_existing_course_is_left_as_it_is(db_session, trial_accounts, seed_dir):
 @pytest.mark.parametrize(
     ("row", "message"),
     [
-        ("seedtest-bad,Bad,beginner,,nope,", "dòng 4: topic nope"),
-        ("seedtest-bad,Bad,expert,,seedtest.loops,", "dòng 4: level expert"),
-        ("seedtest-bad,Bad,beginner,,,seedtest.loops", "dòng 4: khoá seedtest-bad chưa dạy"),
-        ("seedtest-next,Again,beginner,,seedtest.loops,", "dòng 4: khoá seedtest-next xuất hiện"),
-        ("seedtest-bad,Bad,beginner,,seedtest.loops,seedtest.loops", "dòng 4: một topic"),
+        ("seedtest-bad,Bad,beginner,,nope,,1.0", "dòng 4: topic nope"),
+        ("seedtest-bad,Bad,expert,,seedtest.loops,,1.0", "dòng 4: level expert"),
+        ("seedtest-bad,Bad,beginner,,,seedtest.loops,1.0", "dòng 4: khoá seedtest-bad chưa dạy"),
+        (
+            "seedtest-next,Again,beginner,,seedtest.loops,,1.0",
+            "dòng 4: khoá seedtest-next xuất hiện",
+        ),
+        ("seedtest-bad,Bad,beginner,,seedtest.loops,seedtest.loops,1.0", "dòng 4: một topic"),
+        ("seedtest-bad,Bad,beginner,,seedtest.loops,,", "dòng 4: trọng số"),
+        ("seedtest-bad,Bad,beginner,,seedtest.loops,,heavy", "dòng 4: trọng số heavy"),
+        ("seedtest-bad,Bad,beginner,,seedtest.loops,,0", "dòng 4: trọng số 0"),
+        ("seedtest-bad,Bad,beginner,,seedtest.loops,,1.5", "dòng 4: trọng số 1.5"),
     ],
 )
 def test_invalid_course_row_stops_before_writing(
@@ -306,10 +341,21 @@ def test_repository_csv_files_load_completely(db_session, trial_accounts):
         assert title == row["goal_name"]
         targets = _goal_topics(db_session, row["goal_slug"])
         assert targets[row["topic_slug"]] == float(row["target_mastery"])
+    course_ids = []
     for row in _read_csv(SEED_DIR / "courses.csv"):
         course = db_session.scalars(select(Course).where(Course.slug == row["slug"])).one()
+        course_ids.append(course.id)
         assert course.title == row["title"]
         teaches = row["teaches"].split(";")
         assert [chapter.title for chapter in _chapters(db_session, course.id)] == [
             names[slug] for slug in teaches
         ]
+        # Trọng số trong database phải khớp cột weight, vì mô phỏng M1 (#67) đọc thẳng từ CSV.
+        requires = row["requires"].split(";") if row["requires"] else []
+        assert _weights(db_session, course.id) == {
+            **{(slug, TopicRole.TEACHES): float(row["weight"]) for slug in teaches},
+            **{(slug, TopicRole.REQUIRES): 1.0 for slug in requires},
+        }
+    # Baseline track_order sắp khoá theo id (chốt ở #61 ngày 28/11), nên id phải tăng theo thứ tự
+    # dòng của courses.csv.
+    assert course_ids == sorted(course_ids)
