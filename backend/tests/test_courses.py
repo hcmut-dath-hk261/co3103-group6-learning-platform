@@ -9,6 +9,7 @@ from sqlalchemy import delete, select
 
 from app.main import app
 from app.models.admin import AuditLog
+from app.models.assessment import Assessment, AssessmentKind, Attempt, AttemptStatus
 from app.models.courses import (
     Chapter,
     Course,
@@ -1270,3 +1271,389 @@ def test_crud_chapters_lessons_materials_and_enrolment_deletion_guard(client, db
         resp = client.delete(url, headers=_bearer(owner))
         assert resp.status_code == 409
         assert resp.json()["error"]["code"] == "course_has_enrolments"
+
+
+# ---------- Enrolment and progress edge cases (#61) ----------
+
+
+def test_completing_lessons_out_of_order_and_preserving_completed_at(client, db_session):
+    owner = _user(db_session, "owner", Role.INSTRUCTOR)
+    student = _user(db_session, "student", Role.LEARNER)
+    course = _course(db_session, owner, "out-of-order")
+    ch = _chapter(db_session, course, 1)
+    l1 = _lesson(db_session, ch, 1, "Lesson 1")
+    l2 = _lesson(db_session, ch, 2, "Lesson 2")
+    db_session.commit()
+
+    client.post(f"/api/courses/{course.id}/enrol", headers=_bearer(student))
+
+    # Học viên hoàn thành bài 2 trước bài 1: khoá vẫn active
+    step1 = client.post(f"/api/lessons/{l2.id}/complete", headers=_bearer(student))
+    assert step1.status_code == 200
+    assert step1.json()["status"] == "active"
+    assert step1.json()["completed_lesson_ids"] == [l2.id]
+
+    # Hoàn thành nốt bài 1: khoá chuyển sang completed
+    step2 = client.post(f"/api/lessons/{l1.id}/complete", headers=_bearer(student))
+    assert step2.status_code == 200
+    assert step2.json()["status"] == "completed"
+    first_completed_at = step2.json()["completed_at"]
+    assert first_completed_at is not None
+
+    # Gọi lại complete trên bài đã học không làm đổi completed_at
+    again = client.post(f"/api/lessons/{l1.id}/complete", headers=_bearer(student))
+    assert again.status_code == 200
+    assert again.json()["completed_at"] == first_completed_at
+
+
+def test_adding_lesson_after_enrolment_keeps_completed_and_updates_active(client, db_session):
+    owner = _user(db_session, "owner", Role.INSTRUCTOR)
+    finisher = _user(db_session, "finisher", Role.LEARNER)
+    ongoing = _user(db_session, "ongoing", Role.LEARNER)
+    course = _course(db_session, owner, "evolving-course")
+    ch = _chapter(db_session, course, 1)
+    l1 = _lesson(db_session, ch, 1, "Lesson 1")
+    _material(db_session, l1, 1)
+    db_session.commit()
+
+    client.post(f"/api/courses/{course.id}/enrol", headers=_bearer(finisher))
+    client.post(f"/api/courses/{course.id}/enrol", headers=_bearer(ongoing))
+
+    done = client.post(f"/api/lessons/{l1.id}/complete", headers=_bearer(finisher))
+    assert done.json()["status"] == "completed"
+    completed_at = done.json()["completed_at"]
+
+    # Giảng viên thêm bài 2 sau khi đã có người ghi danh và hoàn thành
+    l2_resp = client.post(
+        f"/api/chapters/{ch.id}/lessons",
+        json={"position": 2, "title": "Lesson 2", "summary": "New"},
+        headers=_bearer(owner),
+    )
+    assert l2_resp.status_code == 201
+    l2_id = l2_resp.json()["id"]
+
+    # Học viên đã completed vẫn giữ nguyên status completed và completed_at,
+    # nhưng thấy total_lessons = 2
+    finisher_enrol = client.get(
+        f"/api/courses/{course.id}/enrolment", headers=_bearer(finisher)
+    ).json()
+    assert finisher_enrol["status"] == "completed"
+    assert finisher_enrol["completed_at"] == completed_at
+    assert finisher_enrol["total_lessons"] == 2
+    assert finisher_enrol["completed_lesson_ids"] == [l1.id]
+
+    # Học viên đang active phải học xong cả bài 1 lẫn bài 2 mới completed
+    ongoing_l1 = client.post(f"/api/lessons/{l1.id}/complete", headers=_bearer(ongoing)).json()
+    assert ongoing_l1["status"] == "active"
+    assert ongoing_l1["total_lessons"] == 2
+
+    ongoing_l2 = client.post(f"/api/lessons/{l2_id}/complete", headers=_bearer(ongoing)).json()
+    assert ongoing_l2["status"] == "completed"
+    assert ongoing_l2["completed_lesson_ids"] == [l1.id, l2_id]
+
+
+# ---------- GET /api/admin/courses (#64) ----------
+
+
+def test_admin_courses_forbids_non_admins(client, db_session):
+    learner = _user(db_session, "learner", Role.LEARNER)
+    instructor = _user(db_session, "instructor", Role.INSTRUCTOR)
+    suspended_admin = _user(
+        db_session, "suspended-admin", Role.ADMIN, status=AccountStatus.SUSPENDED
+    )
+    admin = _user(db_session, "admin", Role.ADMIN)
+
+    assert client.get("/api/admin/courses").status_code == 401
+    for user, expected_code in (
+        (learner, "forbidden_role"),
+        (instructor, "forbidden_role"),
+        (suspended_admin, "account_suspended"),
+    ):
+        resp = client.get("/api/admin/courses", headers=_bearer(user))
+        assert resp.status_code == 403
+        assert resp.json()["error"]["code"] == expected_code
+
+    ok = client.get("/api/admin/courses", headers=_bearer(admin))
+    assert ok.status_code == 200
+
+
+def test_admin_courses_reporting_statistics(client, db_session):
+    admin = _user(db_session, "admin", Role.ADMIN)
+    teacher = _user(db_session, "teacher", Role.INSTRUCTOR)
+    u1 = _user(db_session, "u1", Role.LEARNER)
+    u2 = _user(db_session, "u2", Role.LEARNER)
+    u3 = _user(db_session, "u3", Role.LEARNER)
+
+    c1 = _course(db_session, teacher, "course-one", title="Course One")
+    c2 = _course(db_session, teacher, "course-two", title="Course Two")
+    c3 = _course(
+        db_session,
+        teacher,
+        "course-three",
+        title="Course Three",
+        status=CourseStatus.DRAFT,
+        published_at=None,
+    )
+
+    now = datetime(2026, 11, 1, tzinfo=UTC)
+    # c1: 1 active, 1 completed, 1 left -> enrolled = 2, completed = 1, rate = 0.5
+    db_session.add_all(
+        [
+            Enrolment(
+                user_id=u1.id, course_id=c1.id, status=EnrolmentStatus.ACTIVE, enrolled_at=now
+            ),
+            Enrolment(
+                user_id=u2.id,
+                course_id=c1.id,
+                status=EnrolmentStatus.COMPLETED,
+                enrolled_at=now,
+                completed_at=now,
+            ),
+            Enrolment(user_id=u3.id, course_id=c1.id, status=EnrolmentStatus.LEFT, enrolled_at=now),
+            # c2: 2 active, 1 completed -> enrolled = 3, completed = 1, rate = 0.3333
+            Enrolment(
+                user_id=u1.id, course_id=c2.id, status=EnrolmentStatus.ACTIVE, enrolled_at=now
+            ),
+            Enrolment(
+                user_id=u2.id, course_id=c2.id, status=EnrolmentStatus.ACTIVE, enrolled_at=now
+            ),
+            Enrolment(
+                user_id=u3.id,
+                course_id=c2.id,
+                status=EnrolmentStatus.COMPLETED,
+                enrolled_at=now,
+                completed_at=now,
+            ),
+        ]
+    )
+
+    quiz_c1 = Assessment(
+        course_id=c1.id, kind=AssessmentKind.QUIZ, title="Quiz 1", is_published=True
+    )
+    assign_c1 = Assessment(
+        course_id=c1.id, kind=AssessmentKind.ASSIGNMENT, title="Assign 1", is_published=True
+    )
+    quiz_c2 = Assessment(
+        course_id=c2.id, kind=AssessmentKind.QUIZ, title="Quiz 2", is_published=True
+    )
+    assign_c3 = Assessment(
+        course_id=c3.id, kind=AssessmentKind.ASSIGNMENT, title="Assign 3", is_published=True
+    )
+    db_session.add_all([quiz_c1, assign_c1, quiz_c2, assign_c3])
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            # c1: quiz_c1 thang 5đ (u1 làm lại 0 -> 5, lấy 100%) và assign_c1 thang 100đ (u2 85%).
+            # u2 có thêm assignment chấm thiếu max_score -> bỏ qua; u3 đã rời khoá -> bỏ qua;
+            # lượt in_progress/submitted -> bỏ qua. Trung bình hợp lệ: (100 + 85) / 2 = 92.5.
+            Attempt(
+                assessment_id=quiz_c1.id,
+                user_id=u1.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("0.00"),
+                max_score=Decimal("5.00"),
+            ),
+            Attempt(
+                assessment_id=quiz_c1.id,
+                user_id=u1.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("5.00"),
+                max_score=Decimal("5.00"),
+            ),
+            Attempt(
+                assessment_id=assign_c1.id,
+                user_id=u2.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("85.00"),
+                max_score=Decimal("100.00"),
+            ),
+            Attempt(
+                assessment_id=assign_c1.id,
+                user_id=u2.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("9.50"),
+                max_score=None,
+            ),
+            Attempt(
+                assessment_id=quiz_c1.id,
+                user_id=u3.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("0.00"),
+                max_score=Decimal("5.00"),
+            ),
+            Attempt(
+                assessment_id=quiz_c1.id,
+                user_id=u2.id,
+                status=AttemptStatus.IN_PROGRESS,
+                started_at=now,
+            ),
+            Attempt(
+                assessment_id=assign_c1.id,
+                user_id=u1.id,
+                status=AttemptStatus.SUBMITTED,
+                started_at=now,
+                submitted_at=now,
+            ),
+            # c2: quiz_c2 thang 4đ; u1 thi 4 lần 0đ rồi lần 5 được 4đ (100%), u2 4đ (100%),
+            # u3 0đ (0%) -> trung bình theo từng học viên là (100 + 100 + 0) / 3 = 66.67.
+            *[
+                Attempt(
+                    assessment_id=quiz_c2.id,
+                    user_id=u1.id,
+                    status=AttemptStatus.GRADED,
+                    started_at=now,
+                    submitted_at=now,
+                    graded_at=now,
+                    score=Decimal("0.00"),
+                    max_score=Decimal("4.00"),
+                )
+                for _ in range(4)
+            ],
+            Attempt(
+                assessment_id=quiz_c2.id,
+                user_id=u1.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("4.00"),
+                max_score=Decimal("4.00"),
+            ),
+            Attempt(
+                assessment_id=quiz_c2.id,
+                user_id=u2.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("4.00"),
+                max_score=Decimal("4.00"),
+            ),
+            Attempt(
+                assessment_id=quiz_c2.id,
+                user_id=u3.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("0.00"),
+                max_score=Decimal("4.00"),
+            ),
+            # c3: lượt submitted hoặc graded thiếu max_score -> average_score là None
+            Attempt(
+                assessment_id=assign_c3.id,
+                user_id=u1.id,
+                status=AttemptStatus.SUBMITTED,
+                started_at=now,
+                submitted_at=now,
+            ),
+            Attempt(
+                assessment_id=assign_c3.id,
+                user_id=u2.id,
+                status=AttemptStatus.GRADED,
+                started_at=now,
+                submitted_at=now,
+                graded_at=now,
+                score=Decimal("9.00"),
+                max_score=None,
+            ),
+        ]
+    )
+    db_session.flush()
+
+    resp = client.get("/api/admin/courses", headers=_bearer(admin))
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert [item["id"] for item in items] == [c1.id, c2.id, c3.id]
+
+    assert items[0]["instructor_name"] == teacher.full_name
+    assert items[0]["enrolled_count"] == 2
+    assert items[0]["completed_count"] == 1
+    assert items[0]["completion_rate"] == 0.5
+    assert items[0]["average_score"] == 92.5
+
+    assert items[1]["enrolled_count"] == 3
+    assert items[1]["completed_count"] == 1
+    assert items[1]["completion_rate"] == 0.3333
+    assert items[1]["average_score"] == 66.67
+
+    assert items[2]["status"] == "draft"
+    assert items[2]["enrolled_count"] == 0
+    assert items[2]["completed_count"] == 0
+    assert items[2]["completion_rate"] == 0.0
+    assert items[2]["average_score"] is None
+
+
+def test_admin_courses_filters_and_pagination(client, db_session):
+    admin = _user(db_session, "admin", Role.ADMIN)
+    t1 = _user(db_session, "t1", Role.INSTRUCTOR)
+    t2 = _user(db_session, "t2", Role.INSTRUCTOR)
+
+    c1 = _course(
+        db_session,
+        t1,
+        "python-100",
+        title="Python 100% Basics",
+        summary="Intro to Python",
+        level=CourseLevel.BEGINNER,
+        status=CourseStatus.PUBLISHED,
+    )
+    c2 = _course(
+        db_session,
+        t1,
+        "sql-queries",
+        title="SQL Queries",
+        summary="Joins and 100_rows",
+        level=CourseLevel.INTERMEDIATE,
+        status=CourseStatus.DRAFT,
+        published_at=None,
+    )
+    c3 = _course(
+        db_session,
+        t2,
+        "web-adv",
+        title="Advanced Web",
+        summary="FastAPI and React",
+        level=CourseLevel.ADVANCED,
+        status=CourseStatus.UNPUBLISHED,
+    )
+
+    # Lọc theo q (kể cả ký tự % và _)
+    by_pct = client.get("/api/admin/courses?q=100%25", headers=_bearer(admin)).json()
+    assert [i["id"] for i in by_pct["items"]] == [c1.id]
+
+    by_under = client.get("/api/admin/courses?q=100_rows", headers=_bearer(admin)).json()
+    assert [i["id"] for i in by_under["items"]] == [c2.id]
+
+    # Lọc theo status, level, instructor_id
+    by_status = client.get("/api/admin/courses?status=unpublished", headers=_bearer(admin)).json()
+    assert [i["id"] for i in by_status["items"]] == [c3.id]
+
+    by_level = client.get("/api/admin/courses?level=intermediate", headers=_bearer(admin)).json()
+    assert [i["id"] for i in by_level["items"]] == [c2.id]
+
+    by_inst = client.get(f"/api/admin/courses?instructor_id={t1.id}", headers=_bearer(admin)).json()
+    assert [i["id"] for i in by_inst["items"]] == [c1.id, c2.id]
+
+    # Phân trang theo thứ tự id tăng dần
+    p1 = client.get("/api/admin/courses?page=1&page_size=2", headers=_bearer(admin)).json()
+    p2 = client.get("/api/admin/courses?page=2&page_size=2", headers=_bearer(admin)).json()
+    assert p1["total"] == 3
+    assert [i["id"] for i in p1["items"]] == [c1.id, c2.id]
+    assert [i["id"] for i in p2["items"]] == [c3.id]
