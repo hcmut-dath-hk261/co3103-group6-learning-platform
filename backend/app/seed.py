@@ -101,7 +101,11 @@ class SeedReport:
 
 @dataclass
 class CourseSpec:
-    """Một dòng courses.csv đã kiểm tra. teaches giữ thứ tự, vì đó là thứ tự các chương."""
+    """Một dòng courses.csv đã kiểm tra. teaches giữ thứ tự, vì đó là thứ tự các chương.
+
+    weight là trọng số của mọi topic khoá dạy: 1.0 cho khoá lộ trình và khoá chuyên sâu, 0.4 cho
+    khoá tổng quan (#61). Topic trong requires luôn có trọng số 1.0.
+    """
 
     slug: str
     title: str
@@ -109,6 +113,7 @@ class CourseSpec:
     summary: str
     teaches: list[str]
     requires: list[str]
+    weight: float
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
@@ -198,6 +203,16 @@ def _topic_list(value: str) -> list[str]:
     return [slug for slug in value.split(";") if slug]
 
 
+def _weight(value: str, line: int) -> float:
+    try:
+        weight = float(value)
+    except ValueError:
+        weight = 0.0
+    if not 0 < weight <= 1:
+        raise SeedError(f"courses.csv dòng {line}: trọng số {value} phải lớn hơn 0 và không quá 1")
+    return weight
+
+
 def _parse_courses(rows: list[dict[str, str]], topic_names: dict[str, str]) -> list[CourseSpec]:
     """Kiểm tra hết courses.csv trước khi ghi bất cứ gì, như với mật khẩu."""
     levels = {level.value for level in CourseLevel}
@@ -217,10 +232,17 @@ def _parse_courses(rows: list[dict[str, str]], topic_names: dict[str, str]) -> l
                 raise SeedError(f"courses.csv dòng {line}: topic {topic} không có trong topics.csv")
         if len(set(teaches)) < len(teaches) or set(teaches) & set(requires):
             raise SeedError(f"courses.csv dòng {line}: một topic chỉ được ghi một lần trong khoá")
+        weight = _weight(row.get("weight", ""), line)
         seen.add(slug)
         specs.append(
             CourseSpec(
-                slug, row["title"], CourseLevel(row["level"]), row["summary"], teaches, requires
+                slug,
+                row["title"],
+                CourseLevel(row["level"]),
+                row["summary"],
+                teaches,
+                requires,
+                weight,
             )
         )
     return specs
@@ -322,10 +344,10 @@ def _insert_courses(
         session.add(course)
         session.flush()
         session.add_all(
-            CourseTopic(course_id=course.id, topic_id=topic_ids[slug], role=role)
-            for role, slugs in (
-                (TopicRole.TEACHES, spec.teaches),
-                (TopicRole.REQUIRES, spec.requires),
+            CourseTopic(course_id=course.id, topic_id=topic_ids[slug], role=role, weight=weight)
+            for role, slugs, weight in (
+                (TopicRole.TEACHES, spec.teaches, spec.weight),
+                (TopicRole.REQUIRES, spec.requires, 1.0),
             )
             for slug in slugs
         )

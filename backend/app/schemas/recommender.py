@@ -38,3 +38,12 @@ class RecommendationBatchOut(BaseModel):
 
     batch_id: UUID
     items: list[RecommendationOut]
+
+
+class TopicMasteryOut(BaseModel):
+    """Mức nắm vững hiện tại của người gọi ở một chủ đề."""
+
+    topic: TopicRef
+    mastery: float
+    answered_count: int
+    correct_count: int

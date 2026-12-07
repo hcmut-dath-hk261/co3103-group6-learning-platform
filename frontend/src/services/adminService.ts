@@ -79,13 +79,17 @@ export const adminService = {
     target_type?: string;
     since?: string;
     until?: string;
-  }) => {
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedResponse<AuditLog>> => {
     const query = new URLSearchParams();
     if (params?.actor_id) query.append('actor_id', params.actor_id.toString());
     if (params?.action) query.append('action', params.action);
     if (params?.target_type) query.append('target_type', params.target_type);
     if (params?.since) query.append('since', params.since);
     if (params?.until) query.append('until', params.until);
+    if (params?.page) query.append('page', params.page.toString());
+    if (params?.page_size) query.append('page_size', params.page_size.toString());
 
     const queryString = query.toString();
     const res = await request<PaginatedResponse<AuditLog> | AuditLog[]>(
@@ -93,19 +97,68 @@ export const adminService = {
     );
 
     if (res && 'items' in res && Array.isArray(res.items)) {
-      return res.items;
+      return res;
     }
-    return Array.isArray(res) ? res : [];
+    const items = Array.isArray(res) ? res : [];
+    return {
+      items,
+      page: params?.page ?? 1,
+      page_size: params?.page_size ?? 20,
+      total: items.length,
+    };
   },
 
   // GET /api/admin/courses (Schema từ PR #73)
   getCourseReports: async (): Promise<AdminCourseReportItem[]> => {
     const res = await request<PaginatedResponse<AdminCourseReportItem> | AdminCourseReportItem[]>(
-      '/api/admin/courses'
+      '/api/admin/courses?page_size=100'
     );
     if (res && 'items' in res && Array.isArray(res.items)) {
       return res.items;
     }
     return Array.isArray(res) ? res : [];
+  },
+
+// Tổng hợp số liệu thật cho tab Overview của AdminWorkspace
+  getOverviewSummary: async (): Promise<{
+    usersTotal: number | null;
+    coursesTotal: number | null;
+    openReportsTotal: number | null;
+    recentLogs: AuditLog[];
+  }> => {
+    const extractTotal = <T,>(res: PaginatedResponse<T> | T[]): number => {
+      if (res && 'total' in res && typeof res.total === 'number') {
+        return res.total;
+      }
+      return Array.isArray(res) ? res.length : 0;
+    };
+
+    const fetchCoursesTotal = async () => {
+      try {
+        return await request<PaginatedResponse<unknown> | unknown[]>(
+          '/api/admin/courses?page_size=1'
+        );
+      } catch {
+        return await request<PaginatedResponse<unknown> | unknown[]>(
+          '/api/courses?page_size=1'
+        );
+      }
+    };
+
+    const [usersRes, coursesRes, reportsRes, logsRes] = await Promise.allSettled([
+      request<PaginatedResponse<unknown> | unknown[]>('/api/admin/users?page_size=1'),
+      fetchCoursesTotal(),
+      request<PaginatedResponse<ContentReport> | ContentReport[]>(
+        '/api/admin/content-reports?status=open&page_size=1'
+      ),
+      adminService.getAuditLogs({ page: 1, page_size: 5 }),
+    ]);
+
+    return {
+      usersTotal: usersRes.status === 'fulfilled' ? extractTotal(usersRes.value) : null,
+      coursesTotal: coursesRes.status === 'fulfilled' ? extractTotal(coursesRes.value) : null,
+      openReportsTotal: reportsRes.status === 'fulfilled' ? extractTotal(reportsRes.value) : null,
+      recentLogs: logsRes.status === 'fulfilled' ? logsRes.value.items : [],
+    };
   },
 };

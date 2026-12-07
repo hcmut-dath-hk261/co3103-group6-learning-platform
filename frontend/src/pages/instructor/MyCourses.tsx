@@ -59,7 +59,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
           type="button"
           onClick={onCreateCourse}
           className={styles.btnPrimary}
-          aria-label="Tạo khóa học mới"
+          aria-label="Create new course"
         >
           + Create New Course
         </button>

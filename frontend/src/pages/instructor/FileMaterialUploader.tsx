@@ -4,14 +4,12 @@ import { courseService, type FileMaterial } from '../../services/courseService';
 interface FileMaterialUploaderProps {
   lessonId: number | string;
   existingMaterial?: FileMaterial | null;
-  defaultPosition?: number;
   onUploadSuccess: () => void;
 }
 
 export function FileMaterialUploader({
   lessonId,
   existingMaterial,
-  defaultPosition = 1,
   onUploadSuccess,
 }: FileMaterialUploaderProps) {
   const [fileTitle, setFileTitle] = useState(existingMaterial?.title || '');
@@ -48,7 +46,6 @@ export function FileMaterialUploader({
         selectedFile,
         fileTitle.trim() || selectedFile.name,
         existingMaterial?.id,
-        defaultPosition
       );
 
       setSuccessMessage(

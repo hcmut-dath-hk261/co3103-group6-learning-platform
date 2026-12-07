@@ -222,20 +222,22 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 function AppRoutes() {
-  const { pathname } = useRouter()
+  const { pathname, navigate } = useRouter()
   const { user } = useAuth()
+
+  useEffect(() => {
+    if ((pathname === '/login' || pathname === '/register') && user) {
+      if (user.role === 'admin') navigate('/admin')
+      else if (user.role === 'instructor') navigate('/instructor')
+      else navigate('/dashboard')
+    }
+  }, [pathname, user, navigate])
 
   if (pathname === '/' || pathname === '') return <HomePage />
 
   if (pathname === '/login' || pathname === '/register') {
     if (user) {
-      if (user.role === 'admin') {
-        return <ProtectedRoute><AdminWorkspace /></ProtectedRoute>
-      }
-      if (user.role === 'instructor') {
-        return <ProtectedRoute><InstructorWorkspace /></ProtectedRoute>
-      }
-      return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
+      return null
     }
     return pathname === '/login' ? <LoginPage /> : <RegisterPage />
   }
@@ -263,14 +265,14 @@ function AppRoutes() {
     )
   }
 
-  if (pathname.startsWith('/admin')) {
+  if (pathname === '/admin') {
     if (!user) return <LoginPage />
     if (user.role !== 'admin') {
       return (
         <main className="centered-message">
-          <h1>403 - Quyền truy cập bị từ chối</h1>
-          <p>Khu vực này chỉ dành riêng cho Quản trị viên (Admin).</p>
-          <Link to="/dashboard">Quay về Dashboard</Link>
+          <h1>403 - Access Denied</h1>
+          <p>This area is restricted to Administrators only.</p>
+          <Link to="/dashboard">Back to Dashboard</Link>
         </main>
       )
     }
@@ -283,12 +285,12 @@ function AppRoutes() {
 
   if (pathname.startsWith('/instructor')) {
     if (!user) return <LoginPage />
-    if (user.role !== 'instructor') {
+    if (user.role !== 'instructor' && user.role !== 'admin') {
       return (
         <main className="centered-message">
-          <h1>403 - Quyền truy cập bị từ chối</h1>
-          <p>Khu vực này chỉ dành riêng cho Giảng viên (Instructor).</p>
-          <Link to="/dashboard">Quay về Dashboard</Link>
+          <h1>403 - Access Denied</h1>
+          <p>This area is restricted to Instructors and Administrators.</p>
+          <Link to="/dashboard">Back to Dashboard</Link>
         </main>
       )
     }

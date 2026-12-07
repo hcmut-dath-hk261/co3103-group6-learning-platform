@@ -21,7 +21,7 @@ Owner: backend, courses and enrolment. Written to the rules in [`../api-conventi
 | Method | Path | Roles | Request | Response | Errors |
 |---|---|---|---|---|---|
 | `GET` | `/api/me/courses` | `instructor, admin` | Query: `page`, `page_size`, `q`, `status`, `level`, `sort` (`-updated_at`, `-created_at`, `title`) | 200 `Page[CourseOut]`, courses where `instructor_id == user.id`, default order `-updated_at, id` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`; 422 `validation_error` |
-| `GET` | `/api/admin/courses` | `admin` | Query: `page`, `page_size`, `q`, `status`, `level`, `instructor_id` | 200 `Page[CourseAdminOut]`, ordered by `id`, includes enrolment and completion counts | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`; 422 `validation_error` |
+| `GET` | `/api/admin/courses` | `admin` | Query: `page`, `page_size`, `q`, `status`, `level`, `instructor_id` | 200 `Page[CourseAdminOut]`, ordered by `id`, includes enrolment, completion and score statistics | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`; 422 `validation_error` |
 | `POST` | `/api/courses` | `instructor, admin` | Body `CourseCreate` | 201 `CourseDetailOut` (`status` starts as `draft`, `instructor_id` set from token) | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`; 409 `slug_taken`; 422 `validation_error`, `unknown_topic` |
 | `PATCH` | `/api/courses/{course_id}` | `instructor (owner), admin` | Body `CourseUpdate` | 200 `CourseDetailOut` | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `slug_taken`; 422 `validation_error`, `unknown_topic`, `not_an_instructor` |
 | `DELETE` | `/api/courses/{course_id}` | `instructor (owner), admin` | Nothing | 204 | 401 `not_authenticated`, `invalid_token`; 403 `account_suspended`, `forbidden_role`, `not_course_owner`; 404 `not_found`; 409 `course_has_enrolments` |
@@ -54,6 +54,8 @@ Adding a chapter, lesson or material to a course that has enrolments is allowed.
 `position` is unique inside its parent (`UNIQUE (course_id, position)` and the like in the data model). Swapping two chapters therefore takes three `PATCH` calls: move the first to a free position, move the second into the first's old position, then move the first into the second's old position. The same goes for lessons and materials. Moving a lesson to another chapter is not supported; delete and re-create it before the course has enrolments.
 
 Changing `instructor_id` is for administrators only. The new owner must be an existing account with role `instructor` and status `active`; anything else is `422 not_an_instructor`, which also covers a suspended instructor.
+
+`GET /api/admin/courses` returns every course in `id` order for the administrator reporting screen (#64, #66), with optional filters `q` (title or summary contains), `status`, `level` and `instructor_id`. Each row reports `enrolled_count` (`active` or `completed` enrolments; `left` is excluded), `completed_count` (`completed` enrolments), `completion_rate` (`completed_count / enrolled_count` rounded to 4 decimals, or `0.0` when `enrolled_count == 0`), and `average_score` (percentage from `0.0` to `100.0`, rounded to 2 decimals: for each learner with an `active` or `completed` enrolment and each assessment of the course, takes the learner's highest percentage `score * 100 / max_score` across `graded` attempts with `max_score > 0`, then averages those percentages across the course; graded assignment attempts without `max_score` are excluded, and `average_score` is `null` when no qualifying graded attempt exists).
 
 Administrative actions on courses write one row to `audit_logs` (`target_type = "course"`, `target_id = course.id`):
 
@@ -172,6 +174,8 @@ Administrative actions on courses write one row to `audit_logs` (`target_type = 
 | `instructor_name` | string | no | |
 | `enrolled_count` | integer | no | Learners with `status` in `active` or `completed` |
 | `completed_count` | integer | no | Learners with `status == "completed"` |
+| `completion_rate` | float | no | `completed_count / enrolled_count`, rounded to 4 decimals (`0.0` to `1.0`); `0.0` when `enrolled_count == 0` |
+| `average_score` | float | yes | Percentage (`0.0` to `100.0`), rounded to 2 decimals: mean of each enrolled learner's best `score * 100 / max_score` per assessment across `graded` attempts with `max_score > 0` (attempts without `max_score` or from `left` enrolments are excluded); `null` when the course has no qualifying graded attempts |
 | `published_at` | time | yes | UTC |
 | `created_at` | time | no | UTC |
 | `updated_at` | time | no | UTC |

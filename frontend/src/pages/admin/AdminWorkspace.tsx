@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from '../../router';
 import { useAuth } from '../../auth';
 import { NotificationBell } from '../../components/NotificationBell';
+import { adminService, type AuditLog } from '../../services/adminService';
 import { UserManagement } from './UserManagement';
 import { CourseReport } from '../instructor/CourseReport';
 import { ContentReports } from './ContentReports';
@@ -15,6 +16,43 @@ export function AdminWorkspace() {
   const [activeTab, setActiveTab] = useState<
     'overview' | 'users' | 'course-reports' | 'reports' | 'audit'
   >('overview');
+
+  const [overviewStats, setOverviewStats] = useState<{
+    usersTotal: number | null;
+    coursesTotal: number | null;
+    openReportsTotal: number | null;
+    recentLogs: AuditLog[];
+  }>({
+    usersTotal: null,
+    coursesTotal: null,
+    openReportsTotal: null,
+    recentLogs: [],
+  });
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'overview') return;
+    let cancelled = false;
+
+    const loadOverview = async () => {
+      try {
+        const data = await adminService.getOverviewSummary();
+        if (!cancelled) {
+          setOverviewStats(data);
+          setOverviewError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setOverviewError(err instanceof Error ? err.message : 'Failed to load overview summary.');
+        }
+      }
+    };
+
+    void loadOverview();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   const adminName = user?.full_name || 'Admin';
   const avatarText =
@@ -142,21 +180,49 @@ export function AdminWorkspace() {
 
         {activeTab === 'overview' && (
           <div>
+            {overviewError && (
+              <div
+                role="alert"
+                style={{
+                  background: '#fee2e2',
+                  border: '1px solid #ef4444',
+                  color: '#b91c1c',
+                  padding: '10px 14px',
+                  borderRadius: 6,
+                  marginBottom: 16,
+                }}
+              >
+                ⚠️ {overviewError}
+              </div>
+            )}
+
             <div className={styles.statsOverviewGrid}>
               <div className={styles.statOverviewCard}>
                 <span className={styles.statOverviewLabel}>Total users</span>
-                <span className={styles.statOverviewNumber}>1,248</span>
-                <span className={styles.statOverviewHint}>1,180 learners · 62 instructors · 6 admins</span>
+                <span className={styles.statOverviewNumber}>
+                  {overviewStats.usersTotal !== null
+                    ? overviewStats.usersTotal.toLocaleString()
+                    : '—'}
+                </span>
+                <span className={styles.statOverviewHint}>Registered platform accounts</span>
               </div>
               <div className={styles.statOverviewCard}>
                 <span className={styles.statOverviewLabel}>Platform courses</span>
-                <span className={styles.statOverviewNumber}>86</span>
-                <span className={styles.statOverviewHint}>64 published · 22 draft</span>
+                <span className={styles.statOverviewNumber}>
+                  {overviewStats.coursesTotal !== null
+                    ? overviewStats.coursesTotal.toLocaleString()
+                    : '—'}
+                </span>
+                <span className={styles.statOverviewHint}>Total courses on the platform</span>
               </div>
               <div className={styles.statOverviewCard}>
                 <span className={styles.statOverviewLabel}>Pending reviews</span>
-                <span className={styles.statOverviewNumber}>12</span>
-                <span className={styles.statOverviewHint}>Content reports awaiting review</span>
+                <span className={styles.statOverviewNumber}>
+                  {overviewStats.openReportsTotal !== null
+                    ? overviewStats.openReportsTotal.toLocaleString()
+                    : '—'}
+                </span>
+                <span className={styles.statOverviewHint}>Open content reports awaiting review</span>
               </div>
             </div>
 
@@ -165,31 +231,33 @@ export function AdminWorkspace() {
                 <thead>
                   <tr>
                     <th>Activity</th>
-                    <th>User / Course</th>
+                    <th>Actor &amp; Target</th>
                     <th>Time</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>New instructor account created</td>
-                    <td>Omar Hassan</td>
-                    <td>Today · 09:10</td>
-                  </tr>
-                  <tr>
-                    <td>Course submitted for review</td>
-                    <td>Python for Beginners</td>
-                    <td>Today · 08:45</td>
-                  </tr>
-                  <tr>
-                    <td>Course published</td>
-                    <td>Introduction to UX Design</td>
-                    <td>Oct 6 · 16:20</td>
-                  </tr>
-                  <tr>
-                    <td>User account suspended</td>
-                    <td>Michael Brown</td>
-                    <td>Oct 6 · 14:05</td>
-                  </tr>
+                  {overviewStats.recentLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} style={{ color: '#64748b', fontStyle: 'italic' }}>
+                        {overviewStats.usersTotal === null && !overviewError
+                          ? 'Loading recent activity...'
+                          : 'No recent activity recorded yet.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    overviewStats.recentLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td>{log.action}</td>
+                        <td>
+                          {log.actor_name || `User #${log.actor_id}`} · {log.target_type} #
+                          {log.target_id}
+                        </td>
+                        <td>
+                          {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -204,7 +272,7 @@ export function AdminWorkspace() {
 
       <footer className={styles.footer}>
         <span>CO3103 · Group 6 · Admin Workspace</span>
-        <span>Help & documentation</span>
+        <span>Help &amp; documentation</span>
       </footer>
     </div>
   );

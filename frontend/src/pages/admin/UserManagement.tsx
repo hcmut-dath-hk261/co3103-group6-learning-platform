@@ -28,6 +28,7 @@ export function UserManagement() {
     setErrorMessage(null);
     try {
       const query = new URLSearchParams();
+      query.append('page_size', '100');
       if (search.trim()) query.append('q', search.trim());
       if (roleFilter) query.append('role', roleFilter);
       if (statusFilter) query.append('status', statusFilter);

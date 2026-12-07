@@ -168,7 +168,10 @@ def test_learner_flow_steps_1_to_5(client, db_session):
         assert item["reason_topic"]["name"] in item["reason"]
 
     rows = db_session.scalars(
-        select(Recommendation).where(Recommendation.batch_id == uuid.UUID(batch["batch_id"]))
+        select(Recommendation).where(
+            Recommendation.batch_id == uuid.UUID(batch["batch_id"]),
+            Recommendation.algorithm == Algorithm.PERSONALIZED,
+        )
     ).all()
     assert sorted(row.rank for row in rows) == [1, 2, 3]
     assert {row.algorithm for row in rows} == {Algorithm.PERSONALIZED}

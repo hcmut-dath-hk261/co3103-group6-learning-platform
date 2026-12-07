@@ -9,6 +9,7 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'submitted' | 'graded' | 'all'>('submitted');
 
   const fetchAttempts = async () => {
     setLoading(true);
@@ -86,9 +87,30 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
     }
   };
 
+  const visibleAttempts = attempts.filter((att) => {
+    const status = (att as AttemptOut & { status?: string }).status;
+    if (status === 'in_progress') return false;
+    if (statusFilter === 'all') return true;
+    return !status || status === statusFilter;
+  });
+
   return (
+
     <div style={{ background: '#fff', padding: 24, borderRadius: 8, border: '1px solid #e2e8f0' }}>
       <h3 style={{ marginTop: 0, marginBottom: 16 }}>Submission Grading</h3>
+
+      <div style={{ marginBottom: 16 }}>
+        <select
+          aria-label="Filter submissions by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'submitted' | 'graded' | 'all')}
+          style={{ padding: '6px 12px', borderRadius: 4, border: '1px solid #cbd5e1', background: '#fff' }}
+        >
+          <option value="submitted">Pending Grading (Submitted)</option>
+          <option value="graded">Graded (Read-only)</option>
+          <option value="all">All Submitted &amp; Graded</option>
+        </select>
+      </div>
 
       {errorMessage && (
         <div
@@ -110,7 +132,7 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
 
       {loading ? (
         <p style={{ color: '#64748b' }}>Loading submissions...</p>
-      ) : attempts.length === 0 ? (
+      ) : visibleAttempts.length === 0 ? (
         <p style={{ color: '#64748b', fontStyle: 'italic' }}>No student submissions found for this assessment.</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
@@ -126,101 +148,117 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
             </tr>
           </thead>
           <tbody>
-            {attempts.map((att) => (
-              <tr key={att.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                <td style={{ padding: '12px' }}>
-                  <div style={{ fontWeight: 500 }}>
-                    {att.learner_name || `Learner #${att.learner_id || att.user_id || att.id}`}
-                  </div>
-                  {att.learner_email && <small style={{ color: '#64748b' }}>{att.learner_email}</small>}
-                </td>
-                <td style={{ padding: '12px', fontSize: '0.85rem', color: '#64748b' }}>
-                  {new Date(att.submitted_at).toLocaleString('en-US')}
-                </td>
-                <td style={{ padding: '12px' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadFile(att)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      color: '#2563eb',
-                      textDecoration: 'underline',
-                      cursor: 'pointer',
-                      fontSize: '0.9rem',
-                    }}
-                  >
-                    📥 {att.file_name || 'Download file'}
-                  </button>
-                </td>
-                <td style={{ padding: '12px' }}>
-                  <input
-                    type="number"
-                    step="0.25"
-                    min="0"
-                    aria-label={`Score for attempt ${att.id}`}
-                    value={grades[att.id]?.score ?? ''}
-                    onChange={(e) =>
-                      setGrades({
-                        ...grades,
-                        [att.id]: { ...grades[att.id], score: e.target.value },
-                      })
-                    }
-                    style={{ width: '70px', padding: '6px', border: '1px solid #cbd5e1', borderRadius: 4 }}
-                  />
-                </td>
-                <td style={{ padding: '12px' }}>
-                  <input
-                    type="number"
-                    step="1"
-                    min="1"
-                    aria-label={`Max score for attempt ${att.id}`}
-                    value={grades[att.id]?.max_score ?? '10'}
-                    onChange={(e) =>
-                      setGrades({
-                        ...grades,
-                        [att.id]: { ...grades[att.id], max_score: e.target.value },
-                      })
-                    }
-                    style={{ width: '70px', padding: '6px', border: '1px solid #cbd5e1', borderRadius: 4 }}
-                  />
-                </td>
-                <td style={{ padding: '12px' }}>
-                  <input
-                    type="text"
-                    placeholder="Enter feedback for learner..."
-                    aria-label={`Feedback for attempt ${att.id}`}
-                    value={grades[att.id]?.feedback ?? ''}
-                    onChange={(e) =>
-                      setGrades({
-                        ...grades,
-                        [att.id]: { ...grades[att.id], feedback: e.target.value },
-                      })
-                    }
-                    style={{ width: '100%', padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: 4 }}
-                  />
-                </td>
-                <td style={{ padding: '12px', textAlign: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveGrade(att.id)}
-                    style={{
-                      background: '#16a34a',
-                      color: '#fff',
-                      border: 'none',
-                      padding: '6px 12px',
-                      borderRadius: 4,
-                      cursor: 'pointer',
-                      fontSize: '0.85rem',
-                      fontWeight: 500,
-                    }}
-                  >
-                    Save Grade
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {visibleAttempts.map((att) => {
+              const isGraded = (att as AttemptOut & { status?: string }).status === 'graded';
+              return (
+                <tr key={att.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <td style={{ padding: '12px' }}>
+                    <div style={{ fontWeight: 500 }}>
+                      {att.learner_name || `Learner #${att.learner_id || att.user_id || att.id}`}
+                    </div>
+                    {att.learner_email && <small style={{ color: '#64748b' }}>{att.learner_email}</small>}
+                  </td>
+                  <td style={{ padding: '12px', fontSize: '0.85rem', color: '#64748b' }}>
+                    {att.submitted_at ? new Date(att.submitted_at).toLocaleString('en-US') : '—'}
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    {att.file_name ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadFile(att)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          color: '#2563eb',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                          fontSize: '0.9rem',
+                        }}
+                      >
+                        📥 {att.file_name}
+                      </button>
+                    ) : (
+                      <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No file</span>
+                    )}
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <input
+                      type="number"
+                      step="0.25"
+                      min="0"
+                      disabled={isGraded}
+                      aria-label={`Score for attempt ${att.id}`}
+                      value={grades[att.id]?.score ?? ''}
+                      onChange={(e) =>
+                        setGrades({
+                          ...grades,
+                          [att.id]: { ...grades[att.id], score: e.target.value },
+                        })
+                      }
+                      style={{ width: '70px', padding: '6px', border: '1px solid #cbd5e1', borderRadius: 4, background: isGraded ? '#f8fafc' : '#fff' }}
+                    />
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      disabled={isGraded}
+                      aria-label={`Max score for attempt ${att.id}`}
+                      value={grades[att.id]?.max_score ?? '10'}
+                      onChange={(e) =>
+                        setGrades({
+                          ...grades,
+                          [att.id]: { ...grades[att.id], max_score: e.target.value },
+                        })
+                      }
+                      style={{ width: '70px', padding: '6px', border: '1px solid #cbd5e1', borderRadius: 4, background: isGraded ? '#f8fafc' : '#fff' }}
+                    />
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <input
+                      type="text"
+                      disabled={isGraded}
+                      placeholder="Enter feedback for learner..."
+                      aria-label={`Feedback for attempt ${att.id}`}
+                      value={grades[att.id]?.feedback ?? ''}
+                      onChange={(e) =>
+                        setGrades({
+                          ...grades,
+                          [att.id]: { ...grades[att.id], feedback: e.target.value },
+                        })
+                      }
+                      style={{ width: '100%', padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: 4, background: isGraded ? '#f8fafc' : '#fff' }}
+                    />
+                  </td>
+                  <td style={{ padding: '12px', textAlign: 'center' }}>
+                    {isGraded ? (
+                      <span style={{ background: '#dcfce7', color: '#15803d', padding: '4px 10px', borderRadius: 4, fontSize: '0.8rem', fontWeight: 600 }}>
+                        Graded
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSaveGrade(att.id)}
+                        style={{
+                          background: '#16a34a',
+                          color: '#fff',
+                          border: 'none',
+                          padding: '6px 12px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          fontSize: '0.85rem',
+                          fontWeight: 500,
+                        }}
+                      >
+                        Save Grade
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

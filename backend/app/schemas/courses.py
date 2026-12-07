@@ -33,6 +33,13 @@ class MyCourseListParams(PageParams):
     sort: Literal["-updated_at", "-created_at", "title"] = "-updated_at"
 
 
+class AdminCourseListParams(PageParams):
+    q: str | None = None
+    status: CourseStatus | None = None
+    level: CourseLevel | None = None
+    instructor_id: int | None = None
+
+
 class EnrolmentListParams(PageParams):
     status: EnrolmentStatus | None = None
 
@@ -107,6 +114,25 @@ class ChapterOut(BaseModel):
 class CourseDetailOut(CourseOut):
     prerequisite_courses: list[CourseSummaryOut]
     chapters: list[ChapterOut]
+
+
+class CourseAdminOut(BaseModel):
+    """Số liệu báo cáo theo khoá học cho màn hình quản trị (#64)."""
+
+    id: int
+    slug: str
+    title: str
+    level: CourseLevel
+    status: CourseStatus
+    instructor_id: int
+    instructor_name: str
+    enrolled_count: int
+    completed_count: int
+    completion_rate: float
+    average_score: float | None = None
+    published_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class MaterialOut(BaseModel):

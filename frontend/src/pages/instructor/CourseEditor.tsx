@@ -17,7 +17,6 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const [course, setCourse] = useState<CourseDetailOut | null>(null);
   const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
   const [selectedLessonId, setSelectedLessonId] = useState<number | null>(null);
-  const [nextMaterialPosition, setNextMaterialPosition] = useState(1);
   // Lesson right-panel editing state
   const [lessonTitle, setLessonTitle] = useState('');
   const [materialBody, setMaterialBody] = useState('');
@@ -72,10 +71,6 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
     setSuccessMessage('');
     try {
       const detail = await courseService.getLesson(lesson.id);
-      const nextPos = detail.materials.length > 0
-      ? Math.max(...detail.materials.map((m) => m.position)) + 1
-      : 1;
-      setNextMaterialPosition(nextPos);
       const text = detail.materials.find((m) => m.kind === 'text');
       const video = detail.materials.find((m) => m.kind === 'video');
       const file = detail.materials.find((m) => (m.kind as string)  === 'file');
@@ -447,14 +442,9 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
                   key={`${selectedLessonId}-${existingFileMaterial?.id ?? 'new'}`}
                   lessonId={selectedLessonId}
                   existingMaterial={existingFileMaterial}
-                  defaultPosition={nextMaterialPosition}
                   onUploadSuccess={async () => {
                     if (!selectedLessonId) return;
-                    const detail = await courseService.getLesson(selectedLessonId);
-                    const nextPos = detail.materials.length > 0
-                      ? Math.max(...detail.materials.map((m) => m.position)) + 1
-                      : 1;
-                    setNextMaterialPosition(nextPos);
+                    const detail = await courseService.getLesson(selectedLessonId)
                     const file = detail.materials.find((m) => (m.kind as string) === 'file');
                     if (file) {
                       setExistingFileMaterial({
