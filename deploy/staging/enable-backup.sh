@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Cài backup database hằng ngày cho staging (#63), tạo ngay một bản và khôi phục thử bản đó.
+# Cài backup hằng ngày cho staging (#63): database và volume file upload. Tạo ngay một bản và
+# khôi phục thử bản đó.
 # Chạy ở gốc repo, trên máy đã az login:   bash deploy/staging/enable-backup.sh
 #
 # Script chép db-backup.sh lên máy ảo thành /usr/local/bin/db-backup và cài systemd timer
@@ -23,7 +24,7 @@ EOF
 chmod 755 /usr/local/bin/db-backup
 cat > /etc/systemd/system/db-backup.service <<'EOF'
 [Unit]
-Description=Backup database staging (#63)
+Description=Backup database và file upload của staging (#63)
 After=docker.service
 
 [Service]

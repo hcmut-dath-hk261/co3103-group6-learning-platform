@@ -12,7 +12,7 @@ Staging runs the latest `main` at **https://dath261-group6.indonesiacentral.clou
 | App directory | `/home/dath/app`, owned by user `dath`; `DEPLOYED_REV` in it holds the running commit, `/home/dath/app.old` holds the previous one |
 | Secrets | `/home/dath/app/.env`, mode 600, generated on the machine. Never copied into the repository |
 | Deploy log | `/home/dath/deploy.log` |
-| Backups | Daily database dump at 03:17 Vietnam time in `/home/dath/backups`, kept 14 days. See [Database backup](#database-backup) |
+| Backups | Daily database dump and archive of uploaded files at 03:17 Vietnam time in `/home/dath/backups`, kept 14 days. See [Database and file backup](#database-and-file-backup) |
 
 ## Deploy a new commit
 
@@ -72,15 +72,15 @@ az vm start -g rg-dath261-group6-staging -n vm-staging
 
 The seed runs on every deploy because it never creates duplicates; see [backend/docs/seed.md](../backend/docs/seed.md).
 
-## Database backup
+## Database and file backup
 
-A systemd timer on the machine dumps the database every day at 03:17 Vietnam time into `/home/dath/backups`, one `pg_dump` custom format file per run named `app-YYYYMMDD-HHMMSS.dump`, and deletes files older than 14 days. Install it once, and again whenever [`staging/db-backup.sh`](staging/db-backup.sh) changes:
+A systemd timer on the machine backs up staging every day at 03:17 Vietnam time into `/home/dath/backups`. Each run writes a pair with the same timestamp: `app-YYYYMMDD-HHMMSS.dump`, a `pg_dump` custom format file, and `files-YYYYMMDD-HHMMSS.tar.gz`, an archive of the `files` volume that holds uploads from the storage module of [#64](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/64). Files older than 14 days are deleted. The database is dumped first and the uploads archived second. The backend writes a file before it commits the row that points to it, so an upload during the backup never leaves the dump pointing at a missing file; only a file replaced or deleted in the few seconds between the two steps can be missing from the archive. Install it once, and again whenever [`staging/db-backup.sh`](staging/db-backup.sh) changes:
 
 ```bash
 bash deploy/staging/enable-backup.sh
 ```
 
-The script copies `db-backup.sh` to `/usr/local/bin/db-backup` on the machine, installs `db-backup.service` and `db-backup.timer`, takes one backup straight away and restores it into a scratch database to prove the file works. It prints `BACKUP_OK` only when the restored copy has the same tables and the same number of rows in every table as the live database. Staging stays online throughout. The timer has `Persistent=true`, so a run missed while the machine was off happens as soon as it starts again. `pg_dump` and `pg_restore` run inside the `db` container, so they always match the server version and need no password.
+The script copies `db-backup.sh` to `/usr/local/bin/db-backup` on the machine, installs `db-backup.service` and `db-backup.timer`, takes one backup straight away and restores it into a scratch database to prove the file works. It prints `BACKUP_OK` only when the restored copy has the same tables and the same number of rows in every table as the live database, and the archive of uploads reads in full and holds as many files as the live volume. Staging stays online throughout. The timer has `Persistent=true`, so a run missed while the machine was off happens as soon as it starts again. `pg_dump` and `pg_restore` run inside the `db` container, so they always match the server version and need no password. The uploads are read and written through a throwaway container of the backend image (`docker compose run --rm --no-deps backend`), which works even while the backend is stopped.
 
 To list the backups and the last runs:
 
@@ -90,7 +90,7 @@ az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id
   --query 'value[0].message' -o tsv
 ```
 
-To test a backup without touching live data, restore it into the scratch database and compare row counts. Without a file name it takes the newest backup. It ends with `RESTORE_CHECK_OK` when every table matches; an older file shows the tables that changed since it was taken, which is expected.
+To test a backup without touching live data, restore it into the scratch database and compare row counts, then compare the number of files in its archive with the live volume. Without a file name it takes the newest backup. It ends with `RESTORE_CHECK_OK` when every table and the file count match; an older backup shows what changed since it was taken, which is expected. A dump made before uploads were backed up has no archive, so `check` stops after the database part and says so.
 
 ```bash
 az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id RunShellScript \
@@ -98,7 +98,7 @@ az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id
   --query 'value[0].message' -o tsv
 ```
 
-To restore for real, which replaces the live database:
+To restore for real, which replaces the live database and the uploaded files:
 
 ```bash
 az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id RunShellScript \
@@ -106,16 +106,16 @@ az vm run-command invoke -g rg-dath261-group6-staging -n vm-staging --command-id
   --query 'value[0].message' -o tsv
 ```
 
-It first backs up the live database, so a restore can itself be undone with the file it names; if the restore fails halfway, it prints the command that goes back to that file. Then it stops the backend, drops and recreates the database, restores the file and starts the backend again, and ends with `RESTORE_OK`. The API is down only while the restore runs, a few seconds at the current size. When the file predates a migration of the running code, the backend applies that migration again as it starts, because its container runs `alembic upgrade head` first.
+It first refuses an archive that does not read in full, then backs up the live database and uploads, so a restore can itself be undone with the file it names; if the restore fails halfway, it prints the command that goes back to that file. Then it stops the backend, drops and recreates the database, restores the dump, empties the `files` volume and unpacks the matching archive into it, starts the backend again, and ends with `RESTORE_OK`. Given an older dump without an archive, it restores the database only and leaves the uploads as they are. The API is down only while the restore runs, a few seconds at the current size. When the file predates a migration of the running code, the backend applies that migration again as it starts, because its container runs `alembic upgrade head` first.
 
 The backups sit on the machine's own disk. They cover a bad migration, a faulty deploy or deleted rows, not the loss of the machine or its disk. Before a risky change to the machine itself, copy the backups off it over SSH (see [Logs and a shell](#logs-and-a-shell)):
 
 ```bash
 scp -i ~/.ssh/dath261_staging \
-  "dath@dath261-group6.indonesiacentral.cloudapp.azure.com:/home/dath/backups/app-*.dump" .
+  "dath@dath261-group6.indonesiacentral.cloudapp.azure.com:/home/dath/backups/app-*.dump" \
+  "dath@dath261-group6.indonesiacentral.cloudapp.azure.com:/home/dath/backups/files-*.tar.gz" .
 ```
 
-Uploaded files are not part of this backup. When the storage module of [#64](https://github.com/hcmut-dath-hk261/co3103-group6-learning-platform/issues/64) adds its Docker volume, `db-backup.sh` has to archive that volume too.
 
 ## Trial account passwords
 
