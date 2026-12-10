@@ -4,7 +4,7 @@ import type { QuizOut, QuizQuestion } from '../types/assessment';
 
 type Page<T> = { items: T[]; total: number; page: number; page_size: number };
 
-type AssessmentOut = {
+export type AssessmentOut = {
   id: number;
   course_id: number;
   kind: 'quiz' | 'assignment';
@@ -160,9 +160,6 @@ export const courseService = {
     }
     return toQuiz(await request<AssessmentDetailOut>(`/api/assessments/${quiz.id}`));
   },
-
-  // Đồng bộ quiz trên màn hình với server: xoá câu đã bỏ, sửa câu cũ, thêm câu mới, rồi xuất bản
-  // khi quiz có ít nhất một câu. Trả về quiz đọc lại từ server để câu mới mang id thật.
   saveCourseQuiz: async (quiz: QuizOut): Promise<QuizOut> => {
     let assessmentId = quiz.id;
     if (assessmentId === 0) {
@@ -174,8 +171,8 @@ export const courseService = {
     } else {
       await request(`/api/assessments/${assessmentId}`, json('PATCH', { title: quiz.title, instructions: quiz.instructions }));
     }
-
-    const saved = await request<AssessmentDetailOut>(`/api/assessments/${assessmentId}`);
+  
+  const saved = await request<AssessmentDetailOut>(`/api/assessments/${assessmentId}`);
     const keptIds = new Set(quiz.questions.map((q) => q.id));
     for (const q of saved.questions) {
       if (!keptIds.has(q.id)) await request(`/api/questions/${q.id}`, json('DELETE'));
@@ -198,4 +195,106 @@ export const courseService = {
     }
     return toQuiz(await request<AssessmentDetailOut>(`/api/assessments/${assessmentId}`));
   },
+  getCourseAssessments: (courseId: number): Promise<AssessmentOut[]> =>
+    request<AssessmentOut[]>(`/api/courses/${courseId}/assessments`),
+
+  // 1. Lấy danh sách bài nộp (Attempts) của bài kiểm tra (#55)
+  getAssessmentAttempts: async (assessmentId: number | string): Promise<AttemptOut[]> => {
+    const res = await request<Page<AttemptOut>>(`/api/assessments/${assessmentId}/attempts`);
+    return Array.isArray(res?.items) ? res.items : [];
+  },
+
+  // 2. Giảng viên chấm điểm và phản hồi bài nộp (#55)
+  gradeAttempt: (
+    attemptId: number | string,
+    data: { score: number; max_score: number; feedback: string }
+  ) => {
+    return request<AttemptOut>(`/api/attempts/${attemptId}/grade`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // 3. Tải file bài nộp của học viên qua Bearer Token từ co3103.auth.session
+  downloadAttemptFile: async (attemptId: number | string, fallbackFileName = 'submission') => {
+    const rawSession = localStorage.getItem('co3103.auth.session');
+    const token = rawSession ? JSON.parse(rawSession)?.access_token || '' : '';
+
+    const response = await fetch(`/api/attempts/${attemptId}/file`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err?.error?.message || 'Could not download submission file.');
+    }
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fallbackFileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  // 4. Upload hoặc Thay thế học liệu file (#64, #70)
+  uploadFileMaterial: async (
+    lessonId: number | string,
+    file: File,
+    title: string,
+    materialId?: number,
+    position?: number
+  ): Promise<MaterialOut> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('title', title);
+
+    if (!materialId) {
+      let targetPos = position;
+      if (targetPos === undefined) {
+        const lesson = await request<LessonDetailOut>(`/api/lessons/${lessonId}`);
+        targetPos = nextPosition(lesson.materials || []);
+      }
+      formData.append('position', String(targetPos));
+    }
+
+    const url = materialId
+      ? `/api/materials/${materialId}/file`
+      : `/api/lessons/${lessonId}/materials/file`;
+
+    return request<MaterialOut>(url, {
+      method: materialId ? 'PUT' : 'POST',
+      body: formData,
+    });
+  },
 };
+
+export interface AttemptOut {
+  id: number;
+  assessment_id: number;
+  user_id?: number;
+  learner_id?: number;
+  learner_name?: string;
+  learner_email?: string;
+  score: number | null;
+  max_score: number | null;
+  feedback: string | null;
+  status: string;
+  file_name?: string;
+  submitted_at: string;
+}
+
+export interface FileMaterial {
+  id: number;
+  lesson_id: number;
+  title: string;
+  file_url?: string;
+  file_size?: number;
+  kind: 'file';
+}

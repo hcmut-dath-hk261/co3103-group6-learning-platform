@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './auth'
 import { Link, Router, useRouter } from './router'
 import { InstructorWorkspace } from './pages/instructor'
 import LearnerScreens from './LearnerScreens'
+import { AdminWorkspace } from './pages/admin/AdminWorkspace'
 
 function HomePage() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -13,15 +14,18 @@ function HomePage() {
   }, [])
 
   return (
-    <AuthLayout title="Learn programming at your own pace" description="Sign in to continue learning, or create an account and choose a learning goal to get started."
-      footer="CO3103 · Group 6">
-        <div className="button-row">
-          <Link className="button button-primary" to="/register">Create account</Link>
-          <Link className="button button-secondary" to="/login">Sign in</Link>
-        </div>
-        <p className="api-status" aria-live="polite">
-          {health && `API: ${health.status}, database: ${health.database}`}
-        </p>
+    <AuthLayout
+      title="Learn programming at your own pace"
+      description="Sign in to continue learning, or create an account and choose a learning goal to get started."
+      footer="CO3103 · Group 6"
+    >
+      <div className="button-row">
+        <Link className="button button-primary" to="/register">Create account</Link>
+        <Link className="button button-secondary" to="/login">Sign in</Link>
+      </div>
+      <p className="api-status" aria-live="polite">
+        {health && `API: ${health.status}, database: ${health.database}`}
+      </p>
     </AuthLayout>
   )
 }
@@ -53,8 +57,17 @@ function LoginPage() {
     setError('')
     setSubmitting(true)
     try {
-      const signedIn = await signIn({ email, password })
-      navigate(signedIn.role === 'learner' ? '/dashboard' : '/instructor')
+      const signedIn: any = await signIn({ email, password })
+      const role = signedIn?.role || signedIn?.user?.role
+
+      // Điều hướng chuẩn theo Role ngay sau khi đăng nhập
+      if (role === 'admin') {
+        navigate('/admin')
+      } else if (role === 'instructor') {
+        navigate('/instructor')
+      } else {
+        navigate('/dashboard')
+      }
     } catch (cause) {
       setError(errorMessage(cause, 'Unable to sign in. Please try again.'))
     } finally {
@@ -63,13 +76,24 @@ function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Welcome back" description="Sign in to continue your learning journey."
-      footer={<>New here? <Link to="/register">Create an account</Link></>}>
+    <AuthLayout
+      title="Welcome back"
+      description="Sign in to continue your learning journey."
+      footer={<>New here? <Link to="/register">Create an account</Link></>}
+    >
       <form className="form" onSubmit={handleSubmit}>
-        <label>Email<input type="email" name="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        <label>Password<input type="password" name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+        <label>
+          Email
+          <input type="email" name="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+        </label>
+        <label>
+          Password
+          <input type="password" name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+        </label>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="button button-primary" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in'}</button>
+        <button className="button button-primary" type="submit" disabled={submitting}>
+          {submitting ? 'Signing in…' : 'Sign in'}
+        </button>
       </form>
     </AuthLayout>
   )
@@ -153,22 +177,29 @@ function RegisterPage() {
                   <span>{goalsLoading ? 'Loading goals…' : goals.find((goal) => goal.id === goalId)?.title ?? 'Select one learning goal'}</span>
                   <span aria-hidden="true" className={`goal-picker-chevron${goalListOpen ? ' is-open' : ''}`}>⌄</span>
                 </button>
-                {goalListOpen && <div className="goal-options" id="goal-options" role="radiogroup" aria-label="Programming goals">
-                  {goals.map((goal) => (
-                    <label className={`goal-option${goalId === goal.id ? ' is-selected' : ''}`} key={goal.id}>
-                      <input type="radio" name="goal_id" value={goal.id} checked={goalId === goal.id} onChange={() => { setGoalId(goal.id); setGoalListOpen(false) }} />
-                      <span className="goal-copy"><strong>{goal.title}</strong>{goal.description && <small>{goal.description}</small>}</span>
-                    </label>
-                  ))}
-                </div>}
+                {goalListOpen && (
+                  <div className="goal-options" id="goal-options" role="radiogroup" aria-label="Programming goals">
+                    {goals.map((goal) => (
+                      <label className={`goal-option${goalId === goal.id ? ' is-selected' : ''}`} key={goal.id}>
+                        <input type="radio" name="goal_id" value={goal.id} checked={goalId === goal.id} onChange={() => { setGoalId(goal.id); setGoalListOpen(false) }} />
+                        <span className="goal-copy"><strong>{goal.title}</strong>{goal.description && <small>{goal.description}</small>}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
                 {goalsError && <p className="form-error" role="alert">{goalsError} <button type="button" className="inline-retry" onClick={() => void loadGoals()}>Retry</button></p>}
                 {!goalsLoading && !goalsError && goals.length === 0 && <p className="field-hint">No learning goals are available yet. Please try again later.</p>}
               </div>
             </fieldset>
 
-            <label className="terms-option"><input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I agree to the Terms of Service and Privacy Policy.</span></label>
+            <label className="terms-option">
+              <input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} />
+              <span>I agree to the Terms of Service and Privacy Policy.</span>
+            </label>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary register-submit" type="submit" disabled={submitting || goalsLoading || goals.length === 0 || goalId === null}>{submitting ? 'Creating account…' : 'Create account & see my dashboard →'}</button>
+            <button className="button button-primary register-submit" type="submit" disabled={submitting || goalsLoading || goals.length === 0 || goalId === null}>
+              {submitting ? 'Creating account…' : 'Create account & see my dashboard →'}
+            </button>
             <p className="register-disclaimer">Your learning goal personalizes recommendations.</p>
           </form>
         </section>
@@ -191,14 +222,65 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 function AppRoutes() {
-  const { pathname } = useRouter()
+  const { pathname, navigate } = useRouter()
   const { user } = useAuth()
 
+  useEffect(() => {
+    if ((pathname === '/login' || pathname === '/register') && user) {
+      if (user.role === 'admin') navigate('/admin')
+      else if (user.role === 'instructor') navigate('/instructor')
+      else navigate('/dashboard')
+    }
+  }, [pathname, user, navigate])
+
   if (pathname === '/' || pathname === '') return <HomePage />
-if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <LoginPage />
-  if (pathname === '/register') return user ? <ProtectedRoute><LearnerScreens /></ProtectedRoute> : <RegisterPage />
-  if (pathname === '/dashboard' || pathname === '/catalog' || pathname === '/my-learning' || pathname.startsWith('/courses/')) {
-    return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
+
+  if (pathname === '/login' || pathname === '/register') {
+    if (user) {
+      return null
+    }
+    return pathname === '/login' ? <LoginPage /> : <RegisterPage />
+  }
+
+  if (pathname === '/dashboard') {
+    if (!user) return <LoginPage />
+    if (user.role === 'admin') {
+      return (
+        <ProtectedRoute>
+          <AdminWorkspace />
+        </ProtectedRoute>
+      )
+    }
+    if (user.role === 'instructor') {
+      return (
+        <ProtectedRoute>
+          <InstructorWorkspace />
+        </ProtectedRoute>
+      )
+    }
+    return (
+      <ProtectedRoute>
+        <LearnerScreens />
+      </ProtectedRoute>
+    )
+  }
+
+  if (pathname === '/admin') {
+    if (!user) return <LoginPage />
+    if (user.role !== 'admin') {
+      return (
+        <main className="centered-message">
+          <h1>403 - Access Denied</h1>
+          <p>This area is restricted to Administrators only.</p>
+          <Link to="/dashboard">Back to Dashboard</Link>
+        </main>
+      )
+    }
+    return (
+      <ProtectedRoute>
+        <AdminWorkspace />
+      </ProtectedRoute>
+    )
   }
 
   if (pathname.startsWith('/instructor')) {
@@ -206,9 +288,9 @@ if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></Pro
     if (user.role !== 'instructor' && user.role !== 'admin') {
       return (
         <main className="centered-message">
-          <h1>403 - Quyền truy cập bị từ chối</h1>
-          <p>Khu vực này chỉ dành cho Giảng viên hoặc Quản trị viên.</p>
-          <Link to="/dashboard">Quay về Dashboard</Link>
+          <h1>403 - Access Denied</h1>
+          <p>This area is restricted to Instructors and Administrators.</p>
+          <Link to="/dashboard">Back to Dashboard</Link>
         </main>
       )
     }
@@ -218,11 +300,28 @@ if (pathname === '/login') return user ? <ProtectedRoute><LearnerScreens /></Pro
       </ProtectedRoute>
     )
   }
-  return <main className="centered-message"><h1>Page not found</h1><Link to="/">Return home</Link></main>
+
+  // Các trang học viên
+  if (pathname === '/catalog' || pathname === '/my-learning' || pathname.startsWith('/courses/')) {
+    return <ProtectedRoute><LearnerScreens /></ProtectedRoute>
+  }
+
+  return (
+    <main className="centered-message">
+      <h1>Page not found</h1>
+      <Link to="/">Return home</Link>
+    </main>
+  )
 }
 
 function App() {
-  return <Router><AuthProvider><AppRoutes /></AuthProvider></Router>
+  return (
+    <Router>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </Router>
+  )
 }
 
 export default App
