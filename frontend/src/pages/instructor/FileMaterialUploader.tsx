@@ -95,7 +95,7 @@ export function FileMaterialUploader({
           onChange={(e) => setFileTitle(e.target.value)}
           style={{ padding: '8px 10px', border: '1px solid var(--rule-strong)', borderRadius: 4 }}
         />
-        <FilePicker ref={fileInputRef} ariaLabel="Select file to upload" onChange={setSelectedFile} />
+        <FilePicker ref={fileInputRef} ariaLabel="Select file to upload" onChange={setSelectedFile} fileName={selectedFile?.name ?? null} />
         <button
           type="button"
           onClick={handleUpload}

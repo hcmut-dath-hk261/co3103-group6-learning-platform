@@ -225,7 +225,7 @@
 .assignmentFeedback p { margin: 0; color: var(--ink-soft); font-size: .76rem; line-height: 1.6; white-space: pre-wrap; }
 .assignmentActions { display: flex; gap: 10px; margin-top: 18px; }
 .lessonLayout { display: grid; grid-template-columns: 255px minmax(0, 1fr); gap: 28px; align-items: start; }
-.lessonOutline { position: sticky; top: 18px; padding: 17px; border: 1px solid var(--rule); border-radius: var(--radius-m); }
+.lessonOutline { position: sticky; top: 82px; padding: 17px; border: 1px solid var(--rule); border-radius: var(--radius-m); }
 .backLink { color: var(--ink-soft); font-size: .72rem; }
 .lessonOutline h2 { margin: 14px 0 17px; color: var(--ink); font-size: .9rem; line-height: 1.4; }
 .outlineProgress { margin: -5px 0 17px; }
@@ -238,7 +238,7 @@
 .outlineLesson > span { flex: 0 0 auto; color: var(--ink-faint); }
 .outlineLesson:hover, .currentLesson { color: var(--accent); background: var(--sheet-tint); }
 .outlineQuiz { display: flex; align-items: flex-start; gap: 8px; margin: 5px 0 0 20px; padding: 7px 8px; border-radius: var(--radius-s); color: var(--accent); background: var(--sheet-tint); font-size: .65rem; line-height: 1.45; }
-.outlineQuiz:hover { color: var(--accent); text-decoration: none; background: var(--accent-wash); }
+.outlineQuiz:hover { color: var(--accent-deep); text-decoration: none; background: var(--accent-wash); }
 .outlineQuiz > span:first-child { flex: 0 0 auto; color: var(--accent); }
 .outlineQuizText { min-width: 0; display: grid; gap: 3px; }
 .outlineQuizText strong { color: var(--accent); font-size: .65rem; font-weight: 650; }

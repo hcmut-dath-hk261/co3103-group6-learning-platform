@@ -635,7 +635,7 @@ function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assess
         {useMockAuth && <button type="button" disabled={busy} onClick={() => void previewGrade()}>{busy ? 'Loading…' : 'Preview a graded result'}</button>}
       </section> : <form className={styles.assignmentUpload} onSubmit={(event) => void submit(event)}>
         <span className={styles.uploadLabel}>Your submission</span>
-        <FilePicker ariaLabel="Choose a file" onChange={(picked) => { setFile(picked); setError('') }} disabled={busy} />
+        <FilePicker ariaLabel="Choose a file" fileName={file?.name ?? null} onChange={(picked) => { setFile(picked); setError('') }} disabled={busy} />
         {file && <p className={styles.selectedFile}>Selected: <strong>{file.name}</strong> · {(file.size / 1024).toFixed(1)} KB</p>}
         {!file && attempt?.file_key && <p className={styles.selectedFile}>Uploaded: <strong>{fileName}</strong></p>}
         <button type="submit" disabled={busy || (!file && !attempt?.file_key)}>{busy ? 'Submitting…' : 'Submit assignment'}</button>

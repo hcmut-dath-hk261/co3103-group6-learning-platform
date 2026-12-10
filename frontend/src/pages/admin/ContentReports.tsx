@@ -4,6 +4,18 @@ import Button from '../../components/Button'
 import Modal from '../../components/Modal'
 import { Notice } from '../../components/Notice';
 
+// What "actioned" does depends on the target: threads and posts are hidden, a course is unpublished,
+// a lesson is only marked (the backend has no hidden state for lessons), so the wording follows suit.
+function actionCopy(type: string) {
+  if (type === 'course') {
+    return { button: 'Unpublish course', title: 'Unpublish the reported course?', body: 'The course leaves the catalog until its instructor publishes it again.' };
+  }
+  if (type === 'lesson') {
+    return { button: 'Mark actioned', title: 'Mark this report as actioned?', body: 'The lesson stays visible; follow up with the course instructor to change it.' };
+  }
+  return { button: 'Hide content', title: 'Hide the reported content?', body: 'Learners will no longer see this post or thread.' };
+}
+
 export function ContentReports() {
   const [reports, setReports] = useState<ContentReport[]>([]);
   // Mặc định là 'open' theo chuẩn backend
@@ -34,7 +46,8 @@ export function ContentReports() {
   }, [statusFilter, targetTypeFilter]);
 
   // Xử lý Actioned / Dismissed trực tiếp không dùng confirm/alert
-  const [pendingAction, setPendingAction] = useState<number | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ id: number; type: string } | null>(null);
+  const pendingCopy = pendingAction ? actionCopy(pendingAction.type) : actionCopy('thread');
 
   const handleResolve = async (id: number, status: 'actioned' | 'dismissed') => {
     try {
@@ -152,7 +165,7 @@ export function ContentReports() {
                   <td style={{ padding: '12px', textAlign: 'center' }}>
                     {isOpen ? (
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
-                        <Button size="sm" variant="dangerQuiet" onClick={() => setPendingAction(r.id)} ariaLabel={`Action report ${r.id}`}>Hide content</Button>
+                        <Button size="sm" variant="dangerQuiet" onClick={() => setPendingAction({ id: r.id, type: r.target_type })} ariaLabel={`Action report ${r.id}`}>{actionCopy(r.target_type).button}</Button>
                         <Button size="sm" variant="secondary" onClick={() => handleResolve(r.id, 'dismissed')} ariaLabel={`Dismiss report ${r.id}`}>Dismiss</Button>
                       </div>
                     ) : (
@@ -168,12 +181,12 @@ export function ContentReports() {
       <Modal
         isOpen={pendingAction !== null}
         onClose={() => setPendingAction(null)}
-        onConfirm={() => { if (pendingAction !== null) void handleResolve(pendingAction, 'actioned'); setPendingAction(null); }}
-        title="Hide the reported content?"
-        confirmText="Hide content"
+        onConfirm={() => { if (pendingAction !== null) void handleResolve(pendingAction.id, 'actioned'); setPendingAction(null); }}
+        title={pendingCopy.title}
+        confirmText={pendingCopy.button}
         variant="danger"
       >
-        <p>Learners will no longer see this content. The report is marked as actioned and the decision is recorded in the audit log.</p>
+        <p>{pendingCopy.body} The decision is recorded in the audit log.</p>
       </Modal>
     </div>
   );
