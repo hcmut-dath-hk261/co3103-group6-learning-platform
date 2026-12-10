@@ -1,5 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { adminService, type AuditLog } from '../../services/adminService';
+import { formatDateTime } from '../../format'
+import { Icon } from '../../components/Icon'
 
 const PAGE_SIZE = 20;
 
@@ -62,15 +64,15 @@ export function AuditLogs() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div style={{ background: '#fff', borderRadius: 8, padding: 20, border: '1px solid #e2e8f0' }}>
+    <div style={{ background: 'var(--sheet)', borderRadius: 8, padding: 20, border: '1px solid var(--rule)' }}>
       <h3 style={{ marginTop: 0, marginBottom: 16 }}>Audit Log</h3>
 
       {errorMessage && (
         <div
           role="alert"
-          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
         >
-          ⚠️ {errorMessage}
+          <Icon name="alert" /> {errorMessage}
         </div>
       )}
 
@@ -81,7 +83,7 @@ export function AuditLogs() {
           placeholder="Filter by action (e.g. report.resolve)..."
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
-          style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, width: 260 }}
+          style={{ padding: '6px 12px', border: '1px solid var(--rule-strong)', borderRadius: 4, width: 260 }}
         />
         <input
           type="text"
@@ -89,7 +91,7 @@ export function AuditLogs() {
           placeholder="Target type (e.g. course, post)..."
           value={targetTypeFilter}
           onChange={(e) => setTargetTypeFilter(e.target.value)}
-          style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, width: 220 }}
+          style={{ padding: '6px 12px', border: '1px solid var(--rule-strong)', borderRadius: 4, width: 220 }}
         />
         <input
           type="text"
@@ -98,25 +100,25 @@ export function AuditLogs() {
           placeholder="Actor ID (numbers only)..."
           value={actorIdFilter}
           onChange={(e) => setActorIdFilter(e.target.value.replace(/\D/g, ''))}
-          style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, width: 180 }}
+          style={{ padding: '6px 12px', border: '1px solid var(--rule-strong)', borderRadius: 4, width: 180 }}
         />
         <button
           type="submit"
-          style={{ padding: '6px 16px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontWeight: 500 }}
+          style={{ padding: '6px 16px', background: 'var(--accent)', color: 'var(--sheet)', border: 'none', borderRadius: 4, cursor: 'pointer', fontWeight: 500 }}
         >
           Apply Filters
         </button>
       </form>
 
       {loading ? (
-        <p style={{ color: '#64748b' }}>Loading audit logs...</p>
+        <p style={{ color: 'var(--ink-faint)' }}>Loading audit logs...</p>
       ) : logs.length === 0 ? (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No audit log entries found.</p>
+        <p style={{ color: 'var(--ink-faint)', fontStyle: 'italic' }}>No audit log entries found.</p>
       ) : (
         <>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.875rem' }}>
+              <tr style={{ background: 'var(--sheet-tint)', borderBottom: '2px solid var(--rule)', color: 'var(--ink-soft)', fontSize: '0.875rem' }}>
                 <th style={{ padding: '10px 12px' }}>Timestamp</th>
                 <th style={{ padding: '10px 12px' }}>Actor</th>
                 <th style={{ padding: '10px 12px' }}>Action</th>
@@ -125,20 +127,20 @@ export function AuditLogs() {
             </thead>
             <tbody>
               {logs.map((log) => (
-                <tr key={log.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '12px', fontSize: '0.85rem', color: '#64748b' }}>
-                    {new Date(log.created_at).toLocaleString('en-US')}
+                <tr key={log.id} style={{ borderBottom: '1px solid var(--sheet-sunk)' }}>
+                  <td style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--ink-faint)' }}>
+                    {formatDateTime(log.created_at)}
                   </td>
                   <td style={{ padding: '12px', fontWeight: 500 }}>
                     {log.actor_name ? `${log.actor_name} (#${log.actor_id})` : `User #${log.actor_id}`}
                   </td>
                   <td style={{ padding: '12px' }}>
-                    <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '3px 8px', borderRadius: 4, fontFamily: 'monospace', fontSize: '0.85rem' }}>
+                    <span style={{ background: 'var(--accent-wash)', color: 'var(--accent-deep)', padding: '3px 8px', borderRadius: 4, fontFamily: 'monospace', fontSize: '0.85rem' }}>
                       {log.action}
                     </span>
                   </td>
                   <td style={{ padding: '12px' }}>
-                    <span style={{ background: '#f1f5f9', color: '#334155', padding: '3px 8px', borderRadius: 4, fontSize: '0.85rem' }}>
+                    <span style={{ background: 'var(--sheet-sunk)', color: 'var(--ink)', padding: '3px 8px', borderRadius: 4, fontSize: '0.85rem' }}>
                       {log.target_type} #{log.target_id}
                     </span>
                   </td>
@@ -147,7 +149,7 @@ export function AuditLogs() {
             </tbody>
           </table>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: '0.875rem', color: '#475569' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: '0.875rem', color: 'var(--ink-soft)' }}>
             <span>
               Page {page} of {totalPages} ({total} entries)
             </span>
@@ -156,7 +158,7 @@ export function AuditLogs() {
                 type="button"
                 disabled={page <= 1 || loading}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, background: '#fff', cursor: page <= 1 ? 'not-allowed' : 'pointer' }}
+                style={{ padding: '6px 12px', border: '1px solid var(--rule-strong)', borderRadius: 4, background: 'var(--sheet)', cursor: page <= 1 ? 'not-allowed' : 'pointer' }}
               >
                 Previous
               </button>
@@ -164,7 +166,7 @@ export function AuditLogs() {
                 type="button"
                 disabled={page >= totalPages || loading}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4, background: '#fff', cursor: page >= totalPages ? 'not-allowed' : 'pointer' }}
+                style={{ padding: '6px 12px', border: '1px solid var(--rule-strong)', borderRadius: 4, background: 'var(--sheet)', cursor: page >= totalPages ? 'not-allowed' : 'pointer' }}
               >
                 Next
               </button>

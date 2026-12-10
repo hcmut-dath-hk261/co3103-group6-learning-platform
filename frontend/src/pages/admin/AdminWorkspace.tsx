@@ -8,6 +8,8 @@ import { CourseReport } from '../instructor/CourseReport';
 import { ContentReports } from './ContentReports';
 import { AuditLogs } from './AuditLogs';
 import styles from './AdminWorkspace.module.css';
+import { formatDateTime, formatNumber } from '../../format'
+import { Icon } from '../../components/Icon'
 
 export function AdminWorkspace() {
   const { navigate } = useRouter();
@@ -184,15 +186,15 @@ export function AdminWorkspace() {
               <div
                 role="alert"
                 style={{
-                  background: '#fee2e2',
-                  border: '1px solid #ef4444',
-                  color: '#b91c1c',
+                  background: 'var(--danger-wash)',
+                  border: '1px solid var(--danger)',
+                  color: 'var(--danger-deep)',
                   padding: '10px 14px',
                   borderRadius: 6,
                   marginBottom: 16,
                 }}
               >
-                ⚠️ {overviewError}
+                <Icon name="alert" /> {overviewError}
               </div>
             )}
 
@@ -201,7 +203,7 @@ export function AdminWorkspace() {
                 <span className={styles.statOverviewLabel}>Total users</span>
                 <span className={styles.statOverviewNumber}>
                   {overviewStats.usersTotal !== null
-                    ? overviewStats.usersTotal.toLocaleString()
+                    ? formatNumber(overviewStats.usersTotal)
                     : '—'}
                 </span>
                 <span className={styles.statOverviewHint}>Registered platform accounts</span>
@@ -210,7 +212,7 @@ export function AdminWorkspace() {
                 <span className={styles.statOverviewLabel}>Platform courses</span>
                 <span className={styles.statOverviewNumber}>
                   {overviewStats.coursesTotal !== null
-                    ? overviewStats.coursesTotal.toLocaleString()
+                    ? formatNumber(overviewStats.coursesTotal)
                     : '—'}
                 </span>
                 <span className={styles.statOverviewHint}>Total courses on the platform</span>
@@ -219,7 +221,7 @@ export function AdminWorkspace() {
                 <span className={styles.statOverviewLabel}>Pending reviews</span>
                 <span className={styles.statOverviewNumber}>
                   {overviewStats.openReportsTotal !== null
-                    ? overviewStats.openReportsTotal.toLocaleString()
+                    ? formatNumber(overviewStats.openReportsTotal)
                     : '—'}
                 </span>
                 <span className={styles.statOverviewHint}>Open content reports awaiting review</span>
@@ -238,7 +240,7 @@ export function AdminWorkspace() {
                 <tbody>
                   {overviewStats.recentLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={3} style={{ color: '#64748b', fontStyle: 'italic' }}>
+                      <td colSpan={3} style={{ color: 'var(--ink-faint)', fontStyle: 'italic' }}>
                         {overviewStats.usersTotal === null && !overviewError
                           ? 'Loading recent activity...'
                           : 'No recent activity recorded yet.'}
@@ -253,7 +255,7 @@ export function AdminWorkspace() {
                           {log.target_id}
                         </td>
                         <td>
-                          {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
+                          {log.created_at ? formatDateTime(log.created_at) : '—'}
                         </td>
                       </tr>
                     ))

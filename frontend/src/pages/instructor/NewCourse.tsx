@@ -4,6 +4,7 @@ import type { TopicOut, CourseCreate } from '../../types/course';
 import { courseService } from '../../services/courseService';
 import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
+import { Icon } from '../../components/Icon'
 
 interface NewCourseProps {
   onCancel: () => void;
@@ -118,13 +119,13 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
 
         {/* Cover Image Placeholder */}
         <div>
-          <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>
+          <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, color: 'var(--ink)', marginBottom: '6px' }}>
             Cover image
           </label>
           <div className={styles.uploadBox}>
-            <span style={{ fontSize: '28px', display: 'block', marginBottom: '4px' }}>📤</span>
-            <span style={{ fontSize: '0.875rem', fontWeight: 500, color: '#4b5563' }}>Drop an image here or browse files</span>
-            <p style={{ fontSize: '0.75rem', color: '#9ca3af', margin: '4px 0 0 0' }}>PNG or JPG · Maximum 10 MB</p>
+            <span style={{ display: 'block', marginBottom: '4px', color: 'var(--ink-faint)' }}><Icon name="upload" size={24} /></span>
+            <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--ink-soft)' }}>Drop an image here or browse files</span>
+            <p style={{ fontSize: '0.75rem', color: 'var(--ink-ghost)', margin: '4px 0 0 0' }}>PNG or JPG · Maximum 10 MB</p>
           </div>
         </div>
 
@@ -140,7 +141,7 @@ export const NewCourse: React.FC<NewCourseProps> = ({ onCancel, onCourseCreated 
           />
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, color: '#374151', marginBottom: '8px' }}>
+            <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, color: 'var(--ink)', marginBottom: '8px' }}>
               Difficulty level
             </label>
             <div className={styles.radioGroup}>

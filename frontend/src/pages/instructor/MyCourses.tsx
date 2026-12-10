@@ -96,7 +96,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="🔍 Search my courses"
+            placeholder="Search my courses"
             className={styles.searchInput}
             aria-label="Search my courses"
           />
@@ -120,7 +120,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
             <div key={c.id} className={styles.courseCard}>
               <div>
                 <div className={styles.courseCover}>
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" strokeWidth="1.5">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" style={{ color: 'var(--ink-ghost)' }} strokeWidth="1.5">
                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
                     <circle cx="8.5" cy="8.5" r="1.5"/>
                     <polyline points="21 15 16 10 5 21"/>
@@ -139,7 +139,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
               </div>
 
               <div className={styles.cardFooter}>
-                <span style={{ fontSize: '0.75rem', color: '#71717a' }}>Course id: #{c.id}</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--ink-faint)' }}>Course id: #{c.id}</span>
                 <button
                   type="button"
                   onClick={() => onEditCourse(c.id)}

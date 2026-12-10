@@ -6,16 +6,16 @@
 .layout {
   display: flex;
   min-height: 100vh;
-  background-color: #ffffff;
-  color: #09090b;
+  background-color: var(--sheet);
+  color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 /* 1. SIDEBAR TRÁI */
 .sidebar {
   width: 240px;
-  background-color: #ffffff;
-  border-right: 1px solid #e4e4e7;
+  background-color: var(--sheet);
+  border-right: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
   padding: 20px 16px;
@@ -28,14 +28,14 @@
   gap: 8px;
   font-size: 1.125rem;
   font-weight: 700;
-  color: #09090b;
+  color: var(--ink);
   margin-bottom: 24px;
 }
 
 .brandSub {
   font-size: 0.6875rem;
   font-weight: 600;
-  color: #71717a;
+  color: var(--ink-faint);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 12px;
@@ -53,31 +53,31 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 0.875rem;
   font-weight: 500;
-  color: #52525b;
+  color: var(--ink-soft);
   text-decoration: none;
   transition: all 0.15s ease;
 }
 
 .navItem:hover {
-  background-color: #f4f4f5;
-  color: #09090b;
+  background-color: var(--sheet-sunk);
+  color: var(--ink);
 }
 
 .navItemActive {
-  background-color: #f4f4f5;
-  color: #09090b;
+  background-color: var(--sheet-sunk);
+  color: var(--ink);
   font-weight: 600;
 }
 
 .sidebarBottom {
   margin-top: auto;
   padding-top: 16px;
-  border-top: 1px solid #f4f4f5;
+  border-top: 1px solid var(--sheet-sunk);
   font-size: 0.75rem;
-  color: #a1a1aa;
+  color: var(--ink-ghost);
 }
 
 /* 2. KHU VỰC NỘI DUNG CHÍNH (RIGHT MAIN) */
@@ -85,24 +85,24 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  background-color: #ffffff;
+  background-color: var(--sheet);
   min-width: 0;
 }
 
 /* Header trên cùng */
 .topHeader {
   height: 56px;
-  border-bottom: 1px solid #e4e4e7;
+  border-bottom: 1px solid var(--rule);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 32px;
-  background-color: #ffffff;
+  background-color: var(--sheet);
 }
 
 .workspaceBreadcrumb {
   font-size: 0.8125rem;
-  color: #71717a;
+  color: var(--ink-faint);
 }
 
 .userMenu {
@@ -122,14 +122,14 @@
 .avatarCircle {
   width: 28px;
   height: 28px;
-  border-radius: 9999px;
-  background-color: #e4e4e7;
+  border-radius: var(--radius-pill);
+  background-color: var(--rule);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #27272a;
+  color: var(--ink);
 }
 
 /* Nội dung trang */
@@ -150,7 +150,7 @@
   font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
-  color: #71717a;
+  color: var(--ink-faint);
   letter-spacing: 0.05em;
   margin-bottom: 4px;
 }
@@ -158,23 +158,23 @@
 .pageTitle {
   font-size: 1.625rem;
   font-weight: 700;
-  color: #09090b;
+  color: var(--ink);
   margin: 0;
 }
 
 .pageSub {
   font-size: 0.875rem;
-  color: #71717a;
+  color: var(--ink-faint);
   margin-top: 4px;
 }
 
 /* Các loại nút theo Figma */
 .btnPrimary {
-  background-color: #18181b;
-  color: #ffffff;
-  border: 1px solid #18181b;
+  background-color: var(--ink);
+  color: var(--sheet);
+  border: 1px solid var(--ink);
   padding: 8px 16px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
@@ -189,11 +189,11 @@
 }
 
 .btnOutline {
-  background-color: #ffffff;
-  color: #18181b;
-  border: 1px solid #e4e4e7;
+  background-color: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--rule);
   padding: 8px 16px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
@@ -201,7 +201,7 @@
 }
 
 .btnOutline:hover {
-  background-color: #f4f4f5;
+  background-color: var(--sheet-sunk);
 }
 
 /* Tabs & Tìm kiếm (Màn hình My Courses) */
@@ -209,7 +209,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #e4e4e7;
+  border-bottom: 1px solid var(--rule);
   margin-bottom: 24px;
   padding-bottom: 8px;
 }
@@ -221,23 +221,23 @@
 
 .tabItem {
   font-size: 0.875rem;
-  color: #71717a;
+  color: var(--ink-faint);
   padding-bottom: 8px;
   cursor: pointer;
   text-decoration: none;
 }
 
 .tabItemActive {
-  color: #09090b;
+  color: var(--ink);
   font-weight: 600;
-  border-bottom: 2px solid #09090b;
+  border-bottom: 2px solid var(--ink);
 }
 
 .searchInput {
   padding: 6px 12px;
   font-size: 0.875rem;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
   width: 240px;
 }
 
@@ -249,24 +249,24 @@
 }
 
 .courseCard {
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   overflow: hidden;
-  background-color: #ffffff;
+  background-color: var(--sheet);
   display: flex;
   flex-direction: column;
 }
 
 .courseCover {
   height: 140px;
-  background-color: #f4f4f5;
+  background-color: var(--sheet-sunk);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #a1a1aa;
+  color: var(--ink-ghost);
   font-size: 0.75rem;
-  border-bottom: 1px solid #f4f4f5;
+  border-bottom: 1px solid var(--sheet-sunk);
 }
 
 .courseCardBody {
@@ -279,7 +279,7 @@
 .courseCardTitle {
   font-size: 1rem;
   font-weight: 600;
-  color: #09090b;
+  color: var(--ink);
   margin: 0 0 12px 0;
 }
 
@@ -288,26 +288,26 @@
   justify-content: space-between;
   align-items: center;
   font-size: 0.75rem;
-  color: #71717a;
+  color: var(--ink-faint);
   margin-bottom: 16px;
 }
 
 .badgePublished {
-  background-color: #dcfce7;
-  color: #15803d;
+  background-color: var(--ok-wash);
+  color: var(--ok-deep);
   font-size: 0.6875rem;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
 }
 
 .badgeDraft {
-  background-color: #f4f4f5;
-  color: #71717a;
+  background-color: var(--sheet-sunk);
+  color: var(--ink-faint);
   font-size: 0.6875rem;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
 }
 
 .courseCardFooter {
@@ -316,9 +316,9 @@
   align-items: center;
   margin-top: auto;
   padding-top: 12px;
-  border-top: 1px solid #f4f4f5;
+  border-top: 1px solid var(--sheet-sunk);
   font-size: 0.75rem;
-  color: #71717a;
+  color: var(--ink-faint);
 }
 
 /* 4. COURSE EDITOR (CHIA 2 CỘT) */
@@ -329,8 +329,8 @@
 }
 
 .outlinePanel {
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   padding: 16px;
 }
 
@@ -349,27 +349,27 @@
 .chapterName {
   font-size: 0.8125rem;
   font-weight: 600;
-  color: #27272a;
+  color: var(--ink);
   margin-bottom: 8px;
 }
 
 .lessonItem {
   padding: 6px 12px;
   font-size: 0.8125rem;
-  color: #52525b;
-  border-radius: 4px;
+  color: var(--ink-soft);
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
 
 .lessonItemActive {
-  background-color: #f4f4f5;
-  color: #09090b;
+  background-color: var(--sheet-sunk);
+  color: var(--ink);
   font-weight: 600;
 }
 
 .lessonEditorPanel {
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   padding: 24px;
 }
 
@@ -377,8 +377,8 @@
 .inputField {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
   font-size: 0.875rem;
   margin-top: 6px;
   margin-bottom: 16px;
@@ -386,22 +386,22 @@
 }
 
 .dropzone {
-  border: 1px dashed #d4d4d8;
-  border-radius: 8px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-m);
   padding: 32px;
   text-align: center;
-  background-color: #fafafa;
-  color: #71717a;
+  background-color: var(--sheet-tint);
+  color: var(--ink-faint);
   font-size: 0.8125rem;
 }
 
 /* 5. QUIZ EDITOR & TOPIC TAGS (HỆ THỐNG TOPIC THEO REVIEWER) */
 .questionCard {
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   padding: 20px;
   margin-bottom: 20px;
-  background-color: #ffffff;
+  background-color: var(--sheet);
 }
 
 .questionHeader {
@@ -421,11 +421,11 @@
 }
 
 .topicTag {
-  background-color: #f4f4f5;
-  border: 1px solid #e4e4e7;
-  color: #18181b;
+  background-color: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+  color: var(--ink);
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-s);
   font-size: 0.75rem;
   display: inline-flex;
   align-items: center;
@@ -434,7 +434,7 @@
 
 .topicRemoveBtn {
   cursor: pointer;
-  color: #71717a;
+  color: var(--ink-faint);
   font-weight: bold;
 }
 /* Container chung */
@@ -455,7 +455,7 @@
   font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: #71717a;
+  color: var(--ink-faint);
   letter-spacing: 0.08em;
   display: block;
   margin-bottom: 4px;
@@ -464,23 +464,23 @@
 .title {
   font-size: 1.75rem;
   font-weight: 700;
-  color: #09090b;
+  color: var(--ink);
   margin: 0 0 4px 0;
 }
 
 .subtitle {
   font-size: 0.875rem;
-  color: #71717a;
+  color: var(--ink-faint);
   margin: 0;
 }
 
 /* Nút bấm chuẩn Figma */
 .btnPrimary {
-  background-color: #18181b;
-  color: #ffffff;
-  border: 1px solid #18181b;
+  background-color: var(--ink);
+  color: var(--sheet);
+  border: 1px solid var(--ink);
   padding: 8px 16px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
@@ -492,11 +492,11 @@
 }
 
 .btnOutline {
-  background-color: #ffffff;
-  color: #18181b;
-  border: 1px solid #e4e4e7;
+  background-color: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--rule);
   padding: 6px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
@@ -504,7 +504,7 @@
 }
 
 .btnOutline:hover {
-  background-color: #f4f4f5;
+  background-color: var(--sheet-sunk);
 }
 
 /* Tabs & Filter */
@@ -512,7 +512,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #e4e4e7;
+  border-bottom: 1px solid var(--rule);
   margin-bottom: 28px;
   padding-bottom: 0px;
 }
@@ -526,30 +526,30 @@
   background: none;
   border: none;
   font-size: 0.875rem;
-  color: #71717a;
+  color: var(--ink-faint);
   cursor: pointer;
   padding-bottom: 12px;
   margin-bottom: -1px;
 }
 
 .tabBtnActive {
-  color: #09090b;
+  color: var(--ink);
   font-weight: 600;
-  border-bottom: 2px solid #09090b;
+  border-bottom: 2px solid var(--ink);
 }
 
 .searchInput {
   padding: 8px 14px;
   font-size: 0.875rem;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
   width: 260px;
   outline: none;
-  background-color: #ffffff;
+  background-color: var(--sheet);
 }
 
 .searchInput:focus {
-  border-color: #09090b;
+  border-color: var(--ink);
 }
 
 /* Lưới khóa học 3 cột */
@@ -572,9 +572,9 @@
 }
 
 .courseCard {
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
-  background-color: #ffffff;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+  background-color: var(--sheet);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -583,14 +583,14 @@
 
 .courseCover {
   height: 140px;
-  background-color: #f4f4f5;
+  background-color: var(--sheet-sunk);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #71717a;
+  color: var(--ink-faint);
   font-size: 0.75rem;
-  border-bottom: 1px solid #f4f4f5;
+  border-bottom: 1px solid var(--sheet-sunk);
 }
 
 .courseBody {
@@ -600,7 +600,7 @@
 .courseTitle {
   font-size: 1rem;
   font-weight: 600;
-  color: #09090b;
+  color: var(--ink);
   margin: 0 0 12px 0;
 }
 
@@ -609,30 +609,30 @@
   justify-content: space-between;
   align-items: center;
   font-size: 0.8125rem;
-  color: #71717a;
+  color: var(--ink-faint);
 }
 
 .badgePublished {
-  background-color: #dcfce7;
-  color: #15803d;
+  background-color: var(--ok-wash);
+  color: var(--ok-deep);
   font-size: 0.6875rem;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
 }
 
 .badgeDraft {
-  background-color: #f4f4f5;
-  color: #71717a;
+  background-color: var(--sheet-sunk);
+  color: var(--ink-faint);
   font-size: 0.6875rem;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
 }
 
 .cardFooter {
   padding: 12px 16px;
-  border-top: 1px solid #f4f4f5;
+  border-top: 1px solid var(--sheet-sunk);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -641,18 +641,18 @@
 .emptyState {
   text-align: center;
   padding: 48px;
-  background-color: #fafafa;
-  border: 1px dashed #e4e4e7;
-  border-radius: 8px;
-  color: #71717a;
+  background-color: var(--sheet-tint);
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius-m);
+  color: var(--ink-faint);
 }
 
 .footerText {
   margin-top: 32px;
   padding-top: 16px;
-  border-top: 1px solid #e4e4e7;
+  border-top: 1px solid var(--rule);
   font-size: 0.75rem;
-  color: #a1a1aa;
+  color: var(--ink-ghost);
 }
 
 /* Header của CourseEditor */
@@ -660,7 +660,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #e4e4e7;
+  border-bottom: 1px solid var(--rule);
   padding-bottom: 16px;
   margin-bottom: 24px;
 }
@@ -668,7 +668,7 @@
 .backLink {
   background: none;
   border: none;
-  color: #2563eb;
+  color: var(--accent);
   font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
@@ -689,7 +689,7 @@
 
 .editorMeta {
   font-size: 0.75rem;
-  color: #71717a;
+  color: var(--ink-faint);
   margin: 4px 0 0 0;
 }
 
@@ -715,9 +715,9 @@
 
 /* Cột trái Outline */
 .outlineCard {
-  background-color: #ffffff;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  background-color: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -728,7 +728,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #f4f4f5;
+  border-bottom: 1px solid var(--sheet-sunk);
   padding-bottom: 10px;
 }
 
@@ -740,20 +740,20 @@
 .chapterHeader {
   font-size: 0.875rem;
   font-weight: 500;
-  color: #18181b;
+  color: var(--ink);
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   cursor: pointer;
   display: flex;
   justify-content: space-between;
 }
 
 .chapterHeader:hover {
-  background-color: #f4f4f5;
+  background-color: var(--sheet-sunk);
 }
 
 .chapterHeaderActive {
-  background-color: #f4f4f5;
+  background-color: var(--sheet-sunk);
   font-weight: 600;
 }
 
@@ -767,54 +767,54 @@
 
 .lessonItem {
   font-size: 0.8125rem;
-  color: #52525b;
+  color: var(--ink-soft);
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .lessonItem:hover {
-  background-color: #f4f4f5;
+  background-color: var(--sheet-sunk);
 }
 
 .lessonItemActive {
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: var(--accent-wash);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .outlineFooter {
   padding-top: 12px;
-  border-top: 1px solid #f4f4f5;
+  border-top: 1px solid var(--sheet-sunk);
   display: flex;
   gap: 8px;
 }
 
 /* Cột phải Edit Lesson */
 .editLessonCard {
-  background-color: #ffffff;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  background-color: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   padding: 24px;
 }
 
 .sectionTitle {
   font-size: 1.0625rem;
   font-weight: 600;
-  color: #09090b;
-  border-bottom: 1px solid #f4f4f5;
+  color: var(--ink);
+  border-bottom: 1px solid var(--sheet-sunk);
   padding-bottom: 12px;
   margin: 0 0 16px 0;
 }
 
 .uploadBox {
-  border: 2px dashed #d4d4d8;
-  border-radius: 8px;
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--radius-m);
   padding: 32px;
   text-align: center;
-  color: #71717a;
-  background-color: #fafafa;
+  color: var(--ink-faint);
+  background-color: var(--sheet-tint);
   cursor: pointer;
   margin-top: 8px;
 }
@@ -823,31 +823,31 @@
   display: flex;
   justify-content: flex-end;
   padding-top: 16px;
-  border-top: 1px solid #f4f4f5;
+  border-top: 1px solid var(--sheet-sunk);
 }
 
 .alertError {
   padding: 10px 14px;
-  background-color: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
-  border-radius: 6px;
+  background-color: var(--sheet-tint);
+  border: 1px solid var(--danger-wash);
+  color: var(--danger-deep);
+  border-radius: var(--radius-s);
   font-size: 0.8125rem;
   margin-top: 8px;
 }
 
 .emptyText {
   font-size: 0.75rem;
-  color: #a1a1aa;
+  color: var(--ink-ghost);
   text-align: center;
   padding: 20px 0;
 }
 
 /* Card form dùng chung cho NewCourse / NewQuiz */
 .formCard {
-  background-color: #ffffff;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  background-color: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -857,8 +857,8 @@
 .formCardTitle {
   font-size: 1.0625rem;
   font-weight: 600;
-  color: #09090b;
-  border-bottom: 1px solid #f4f4f5;
+  color: var(--ink);
+  border-bottom: 1px solid var(--sheet-sunk);
   padding-bottom: 12px;
   margin: 0;
 }
@@ -888,7 +888,7 @@
   align-items: center;
   gap: 6px;
   font-size: 0.875rem;
-  color: #3f3f46;
+  color: var(--ink);
   cursor: pointer;
   text-transform: capitalize;
 }
@@ -898,20 +898,20 @@
   justify-content: flex-end;
   gap: 12px;
   padding-top: 16px;
-  border-top: 1px solid #f4f4f5;
+  border-top: 1px solid var(--sheet-sunk);
 }
 
 .hintText {
   font-size: 0.75rem;
-  color: #a1a1aa;
+  color: var(--ink-ghost);
   margin-top: 12px;
 }
 
 /* Card câu hỏi trong QuizEditor */
 .questionCard {
-  background-color: #ffffff;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  background-color: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -922,14 +922,14 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #f4f4f5;
+  border-bottom: 1px solid var(--sheet-sunk);
   padding-bottom: 10px;
 }
 
 .btnDangerLink {
   background: none;
   border: none;
-  color: #ef4444;
+  color: var(--danger);
   font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
@@ -954,7 +954,7 @@
   display: block;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #3f3f46;
+  color: var(--ink);
   margin-bottom: 6px;
 }
 
@@ -968,23 +968,23 @@
   flex: 1;
   font-size: 0.875rem;
   padding: 6px 10px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
   outline: none;
-  background-color: #ffffff;
+  background-color: var(--sheet);
 }
 
 .optionInput:focus {
-  border-color: #09090b;
+  border-color: var(--ink);
 }
 
 .correctTag {
   font-size: 0.625rem;
   font-weight: 700;
-  color: #15803d;
-  background-color: #dcfce7;
+  color: var(--ok-deep);
+  background-color: var(--ok-wash);
   padding: 3px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-s);
   text-transform: uppercase;
 }
 
@@ -992,15 +992,15 @@
   width: 100%;
   font-size: 0.875rem;
   padding: 8px 12px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  background-color: #ffffff;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  background-color: var(--sheet);
   outline: none;
   cursor: pointer;
 }
 
 .topicSelect:focus {
-  border-color: #09090b;
+  border-color: var(--ink);
 }
 
 .threeColRow {
@@ -1017,17 +1017,17 @@
 /* Container toàn màn hình */
 .workspace {
   min-height: 100vh;
-  background-color: #f8fafc;
+  background-color: var(--sheet-tint);
   display: flex;
   flex-direction: column;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  color: #1e293b;
+  color: var(--ink);
 }
 
 /* Header chuẩn theo style của Learner */
 .header {
-  background-color: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
+  background-color: var(--sheet);
+  border-bottom: 1px solid var(--rule);
   position: sticky;
   top: 0;
   z-index: 50;
@@ -1064,9 +1064,9 @@
 .brandIcon {
   width: 32px;
   height: 32px;
-  background-color: #2563eb;
-  color: #ffffff;
-  border-radius: 8px;
+  background-color: var(--accent);
+  color: var(--sheet);
+  border-radius: var(--radius-m);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1078,7 +1078,7 @@
 .brandText {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ink);
 }
 
 /* Menu links */
@@ -1093,7 +1093,7 @@
   border: none;
   font-size: 0.875rem;
   font-weight: 500;
-  color: #64748b;
+  color: var(--ink-faint);
   cursor: pointer;
   padding: 1.25rem 0.25rem;
   position: relative;
@@ -1101,11 +1101,11 @@
 }
 
 .navLink:hover {
-  color: #0f172a;
+  color: var(--ink);
 }
 
 .navLinkActive {
-  color: #2563eb;
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1116,7 +1116,7 @@
   left: 0;
   right: 0;
   height: 2px;
-  background-color: #2563eb;
+  background-color: var(--accent);
   border-radius: 2px 2px 0 0;
 }
 
@@ -1137,8 +1137,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background-color: #e0e7ff;
-  color: #3730a3;
+  background-color: var(--accent-wash);
+  color: var(--accent-deep);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1149,13 +1149,13 @@
 .userName {
   font-size: 0.875rem;
   font-weight: 500;
-  color: #334155;
+  color: var(--ink);
 }
 
 .divider {
   width: 1px;
   height: 16px;
-  background-color: #e2e8f0;
+  background-color: var(--rule);
 }
 
 .signOutBtn {
@@ -1163,16 +1163,16 @@
   border: none;
   font-size: 0.875rem;
   font-weight: 500;
-  color: #64748b;
+  color: var(--ink-faint);
   cursor: pointer;
   padding: 0.375rem 0.625rem;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   transition: all 0.15s ease;
 }
 
 .signOutBtn:hover {
-  color: #0f172a;
-  background-color: #f1f5f9;
+  color: var(--ink);
+  background-color: var(--sheet-sunk);
 }
 
 /* Phần nội dung màn hình chính */

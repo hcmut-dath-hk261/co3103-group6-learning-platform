@@ -99,7 +99,7 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
     return (
       <div className={styles.container}>
         {error && <div className={styles.alertError} role="alert">{error}</div>}
-        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Loading the quiz editor…</p>
+        <p style={{ color: 'var(--ink-faint)', fontSize: '0.875rem' }}>Loading the quiz editor…</p>
       </div>
     );
   }
@@ -155,16 +155,16 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
       {/* 3. Questions List */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: '#09090b', margin: 0 }}>
+          <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--ink)', margin: 0 }}>
             Questions ({quiz.questions.length})
           </h2>
-          <span style={{ fontSize: '0.75rem', color: '#ef4444' }}>* Required fields</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--danger)' }}>* Required fields</span>
         </div>
 
         {quiz.questions.map((q, idx) => (
           <div key={q.id} className={styles.questionCard}>
             <div className={styles.questionCardHeader}>
-              <span style={{ fontWeight: 600, fontSize: '0.875rem', color: '#09090b' }}>
+              <span style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--ink)' }}>
                 Question {idx + 1}
               </span>
               <button

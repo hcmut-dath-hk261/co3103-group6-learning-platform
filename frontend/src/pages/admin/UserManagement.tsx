@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { request } from '../../api';
+import { Icon } from '../../components/Icon'
 
 export type UserRole = 'learner' | 'instructor' | 'admin';
 export type UserStatus = 'active' | 'suspended';
@@ -93,16 +94,16 @@ export function UserManagement() {
   };
 
   return (
-    <div style={{ background: '#fff', borderRadius: 8, padding: 24, border: '1px solid #e2e8f0' }}>
+    <div style={{ background: 'var(--sheet)', borderRadius: 8, padding: 24, border: '1px solid var(--rule)' }}>
       <h3 style={{ marginTop: 0, marginBottom: 16 }}>User Management</h3>
 
       {/* Thông báo lỗi inline */}
       {errorMessage && (
         <div 
           role="alert"
-          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
         >
-          ⚠️ {errorMessage}
+          <Icon name="alert" /> {errorMessage}
         </div>
       )}
 
@@ -110,9 +111,9 @@ export function UserManagement() {
       {successMessage && (
         <div 
           role="status"
-          style={{ background: '#dcfce7', border: '1px solid #22c55e', color: '#15803d', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+          style={{ background: 'var(--ok-wash)', border: '1px solid var(--ok)', color: 'var(--ok-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
         >
-          ✓ {successMessage}
+          <Icon name="check" /> {successMessage}
         </div>
       )}
 
@@ -124,11 +125,11 @@ export function UserManagement() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Search users"
-          style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 6, width: 280 }}
+          style={{ padding: '8px 12px', border: '1px solid var(--rule-strong)', borderRadius: 6, width: 280 }}
         />
         <button
           type="submit"
-          style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+          style={{ background: 'var(--accent-deep)', color: 'var(--sheet)', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
         >
           Search
         </button>
@@ -137,7 +138,7 @@ export function UserManagement() {
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
           aria-label="Filter by role"
-          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
+          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--rule-strong)', background: 'var(--sheet)' }}
         >
           <option value="">All Roles</option>
           <option value="learner">Learner</option>
@@ -149,7 +150,7 @@ export function UserManagement() {
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           aria-label="Filter by status"
-          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
+          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--rule-strong)', background: 'var(--sheet)' }}
         >
           <option value="">All Statuses</option>
           <option value="active">Active</option>
@@ -159,13 +160,13 @@ export function UserManagement() {
 
       {/* Danh sách người dùng */}
       {loading ? (
-        <p style={{ color: '#64748b' }}>Loading users...</p>
+        <p style={{ color: 'var(--ink-faint)' }}>Loading users...</p>
       ) : !users || users.length === 0 ? (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No matching users found.</p>
+        <p style={{ color: 'var(--ink-faint)', fontStyle: 'italic' }}>No matching users found.</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.875rem' }}>
+            <tr style={{ background: 'var(--sheet-tint)', borderBottom: '2px solid var(--rule)', color: 'var(--ink-soft)', fontSize: '0.875rem' }}>
               <th style={{ padding: '12px' }}>Name</th>
               <th style={{ padding: '12px' }}>Email</th>
               <th style={{ padding: '12px' }}>Role</th>
@@ -177,15 +178,15 @@ export function UserManagement() {
             {users.map((u) => {
               const isSuspended = u.status === 'suspended';
               return (
-                <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                <tr key={u.id} style={{ borderBottom: '1px solid var(--sheet-sunk)' }}>
                   <td style={{ padding: '12px', fontWeight: 500 }}>{u.full_name || u.name || 'Unnamed'}</td>
-                  <td style={{ padding: '12px', color: '#64748b' }}>{u.email}</td>
+                  <td style={{ padding: '12px', color: 'var(--ink-faint)' }}>{u.email}</td>
                   <td style={{ padding: '12px' }}>
                     <select
                       value={u.role}
                       onChange={(e) => handleChangeRole(u.id, e.target.value as UserRole)}
                       aria-label={`Change role for ${u.email}`}
-                      style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                      style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--rule-strong)', fontSize: '0.85rem' }}
                     >
                       <option value="learner">learner</option>
                       <option value="instructor">instructor</option>
@@ -198,8 +199,8 @@ export function UserManagement() {
                       borderRadius: 4,
                       fontSize: '0.75rem',
                       fontWeight: 600,
-                      background: isSuspended ? '#fee2e2' : '#dcfce7',
-                      color: isSuspended ? '#b91c1c' : '#15803d',
+                      background: isSuspended ? 'var(--danger-wash)' : 'var(--ok-wash)',
+                      color: isSuspended ? 'var(--danger-deep)' : 'var(--ok-deep)',
                       textTransform: 'uppercase',
                     }}>
                       {u.status || 'ACTIVE'}
@@ -210,8 +211,8 @@ export function UserManagement() {
                       type="button"
                       onClick={() => handleToggleSuspend(u)}
                       style={{
-                        background: isSuspended ? '#10b981' : '#ef4444',
-                        color: '#fff',
+                        background: isSuspended ? 'var(--ok-deep)' : 'var(--danger)',
+                        color: 'var(--sheet)',
                         border: 'none',
                         padding: '6px 12px',
                         borderRadius: 4,

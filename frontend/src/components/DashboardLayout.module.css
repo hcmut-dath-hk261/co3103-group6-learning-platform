@@ -1,14 +1,14 @@
 .container {
   display: flex;
   min-height: 100vh;
-  background-color: #f9fafb;
+  background-color: var(--sheet-tint);
   font-family: inherit;
 }
 
 .sidebar {
   width: 260px;
-  background-color: #111827;
-  color: #f3f4f6;
+  background-color: var(--ink);
+  color: var(--sheet-sunk);
   display: flex;
   flex-direction: column;
   padding: 24px 16px;
@@ -18,15 +18,15 @@
 .logo h2 {
   font-size: 1.25rem;
   margin: 0 0 6px 0;
-  color: #ffffff;
+  color: var(--sheet);
 }
 
 .roleBadge {
   font-size: 0.75rem;
-  background-color: #374151;
+  background-color: var(--ink);
   padding: 2px 8px;
-  border-radius: 4px;
-  color: #9ca3af;
+  border-radius: var(--radius-s);
+  color: var(--ink-ghost);
 }
 
 .nav {
@@ -38,21 +38,21 @@
 
 .navItem {
   padding: 10px 14px;
-  color: #d1d5db;
+  color: var(--rule-strong);
   text-decoration: none;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 0.9rem;
   transition: all 0.2s ease;
 }
 
 .navItem:hover {
-  background-color: #1f2937;
-  color: #ffffff;
+  background-color: var(--ink);
+  color: var(--sheet);
 }
 
 .navItem.active {
-  background-color: #2563eb;
-  color: #ffffff;
+  background-color: var(--accent);
+  color: var(--sheet);
   font-weight: 500;
 }
 
@@ -64,8 +64,8 @@
 
 .header {
   height: 64px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
+  background-color: var(--sheet);
+  border-bottom: 1px solid var(--rule);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -75,12 +75,12 @@
 .header h3 {
   margin: 0;
   font-size: 1.1rem;
-  color: #111827;
+  color: var(--ink);
 }
 
 .userInfo {
   font-size: 0.9rem;
-  color: #4b5563;
+  color: var(--ink-soft);
 }
 
 .content {

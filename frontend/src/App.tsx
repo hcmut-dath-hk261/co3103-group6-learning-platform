@@ -221,9 +221,37 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+// Tab titles follow the page, so a learner with five tabs open can tell them apart.
+const SITE_TITLE = 'CO3103 Group 6'
+function pageTitle(pathname: string): string {
+  const rules: Array<[RegExp, string]> = [
+    [/^\/login$/, 'Sign in'],
+    [/^\/register$/, 'Create account'],
+    [/^\/dashboard$/, 'Dashboard'],
+    [/^\/catalog$/, 'Course catalog'],
+    [/^\/my-learning$/, 'My learning'],
+    [/^\/courses\/\d+\/lessons\//, 'Lesson'],
+    [/^\/courses\/\d+\/quiz\//, 'Quiz'],
+    [/^\/courses\/\d+\/assignments\//, 'Assignment'],
+    [/^\/courses\/\d+/, 'Course'],
+    [/^\/admin$/, 'Administration'],
+    [/^\/instructor\/courses\/new$/, 'New course'],
+    [/^\/instructor\/courses\/\d+\/quizzes\//, 'Quiz editor'],
+    [/^\/instructor\/courses\/\d+/, 'Course editor'],
+    [/^\/instructor/, 'My courses'],
+  ]
+  if (pathname === '/' || pathname === '') return SITE_TITLE
+  const match = rules.find(([pattern]) => pattern.test(pathname))
+  return `${match ? match[1] : 'Page not found'} · ${SITE_TITLE}`
+}
+
 function AppRoutes() {
   const { pathname, navigate } = useRouter()
   const { user } = useAuth()
+
+  useEffect(() => {
+    document.title = pageTitle(pathname)
+  }, [pathname])
 
   useEffect(() => {
     if ((pathname === '/login' || pathname === '/register') && user) {

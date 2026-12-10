@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { courseService, type AttemptOut } from '../../services/courseService';
+import { formatDateTime } from '../../format'
+import { Icon } from '../../components/Icon'
 
 export function SubmissionGrading({ assessmentId }: { assessmentId: number | string }) {
   const [attempts, setAttempts] = useState<AttemptOut[]>([]);
@@ -96,7 +98,7 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
 
   return (
 
-    <div style={{ background: '#fff', padding: 24, borderRadius: 8, border: '1px solid #e2e8f0' }}>
+    <div style={{ background: 'var(--sheet)', padding: 24, borderRadius: 8, border: '1px solid var(--rule)' }}>
       <h3 style={{ marginTop: 0, marginBottom: 16 }}>Submission Grading</h3>
 
       <div style={{ marginBottom: 16 }}>
@@ -104,7 +106,7 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
           aria-label="Filter submissions by status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'submitted' | 'graded' | 'all')}
-          style={{ padding: '6px 12px', borderRadius: 4, border: '1px solid #cbd5e1', background: '#fff' }}
+          style={{ padding: '6px 12px', borderRadius: 4, border: '1px solid var(--rule-strong)', background: 'var(--sheet)' }}
         >
           <option value="submitted">Pending Grading (Submitted)</option>
           <option value="graded">Graded (Read-only)</option>
@@ -115,29 +117,29 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
       {errorMessage && (
         <div
           role="alert"
-          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
         >
-          ⚠️ {errorMessage}
+          <Icon name="alert" /> {errorMessage}
         </div>
       )}
 
       {successMessage && (
         <div
           role="status"
-          style={{ background: '#dcfce7', border: '1px solid #22c55e', color: '#15803d', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
+          style={{ background: 'var(--ok-wash)', border: '1px solid var(--ok)', color: 'var(--ok-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
         >
-          ✓ {successMessage}
+          <Icon name="check" /> {successMessage}
         </div>
       )}
 
       {loading ? (
-        <p style={{ color: '#64748b' }}>Loading submissions...</p>
+        <p style={{ color: 'var(--ink-faint)' }}>Loading submissions...</p>
       ) : visibleAttempts.length === 0 ? (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No student submissions found for this assessment.</p>
+        <p style={{ color: 'var(--ink-faint)', fontStyle: 'italic' }}>No student submissions found for this assessment.</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.875rem' }}>
+            <tr style={{ background: 'var(--sheet-tint)', borderBottom: '2px solid var(--rule)', color: 'var(--ink-soft)', fontSize: '0.875rem' }}>
               <th style={{ padding: '12px' }}>Learner</th>
               <th style={{ padding: '12px' }}>Submitted At</th>
               <th style={{ padding: '12px' }}>Submission File</th>
@@ -151,15 +153,15 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
             {visibleAttempts.map((att) => {
               const isGraded = (att as AttemptOut & { status?: string }).status === 'graded';
               return (
-                <tr key={att.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                <tr key={att.id} style={{ borderBottom: '1px solid var(--sheet-sunk)' }}>
                   <td style={{ padding: '12px' }}>
                     <div style={{ fontWeight: 500 }}>
                       {att.learner_name || `Learner #${att.learner_id || att.user_id || att.id}`}
                     </div>
-                    {att.learner_email && <small style={{ color: '#64748b' }}>{att.learner_email}</small>}
+                    {att.learner_email && <small style={{ color: 'var(--ink-faint)' }}>{att.learner_email}</small>}
                   </td>
-                  <td style={{ padding: '12px', fontSize: '0.85rem', color: '#64748b' }}>
-                    {att.submitted_at ? new Date(att.submitted_at).toLocaleString('en-US') : '—'}
+                  <td style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--ink-faint)' }}>
+                    {att.submitted_at ? formatDateTime(att.submitted_at) : '—'}
                   </td>
                   <td style={{ padding: '12px' }}>
                     {att.file_name ? (
@@ -170,16 +172,16 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
                           background: 'none',
                           border: 'none',
                           padding: 0,
-                          color: '#2563eb',
+                          color: 'var(--accent)',
                           textDecoration: 'underline',
                           cursor: 'pointer',
                           fontSize: '0.9rem',
                         }}
                       >
-                        📥 {att.file_name}
+                        <Icon name="download" /> {att.file_name}
                       </button>
                     ) : (
-                      <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No file</span>
+                      <span style={{ color: 'var(--ink-ghost)', fontSize: '0.85rem' }}>No file</span>
                     )}
                   </td>
                   <td style={{ padding: '12px' }}>
@@ -196,7 +198,7 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
                           [att.id]: { ...grades[att.id], score: e.target.value },
                         })
                       }
-                      style={{ width: '70px', padding: '6px', border: '1px solid #cbd5e1', borderRadius: 4, background: isGraded ? '#f8fafc' : '#fff' }}
+                      style={{ width: '70px', padding: '6px', border: '1px solid var(--rule-strong)', borderRadius: 4, background: isGraded ? 'var(--sheet-tint)' : 'var(--sheet)' }}
                     />
                   </td>
                   <td style={{ padding: '12px' }}>
@@ -213,7 +215,7 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
                           [att.id]: { ...grades[att.id], max_score: e.target.value },
                         })
                       }
-                      style={{ width: '70px', padding: '6px', border: '1px solid #cbd5e1', borderRadius: 4, background: isGraded ? '#f8fafc' : '#fff' }}
+                      style={{ width: '70px', padding: '6px', border: '1px solid var(--rule-strong)', borderRadius: 4, background: isGraded ? 'var(--sheet-tint)' : 'var(--sheet)' }}
                     />
                   </td>
                   <td style={{ padding: '12px' }}>
@@ -229,12 +231,12 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
                           [att.id]: { ...grades[att.id], feedback: e.target.value },
                         })
                       }
-                      style={{ width: '100%', padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: 4, background: isGraded ? '#f8fafc' : '#fff' }}
+                      style={{ width: '100%', padding: '6px 10px', border: '1px solid var(--rule-strong)', borderRadius: 4, background: isGraded ? 'var(--sheet-tint)' : 'var(--sheet)' }}
                     />
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
                     {isGraded ? (
-                      <span style={{ background: '#dcfce7', color: '#15803d', padding: '4px 10px', borderRadius: 4, fontSize: '0.8rem', fontWeight: 600 }}>
+                      <span style={{ background: 'var(--ok-wash)', color: 'var(--ok-deep)', padding: '4px 10px', borderRadius: 4, fontSize: '0.8rem', fontWeight: 600 }}>
                         Graded
                       </span>
                     ) : (
@@ -242,8 +244,8 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
                         type="button"
                         onClick={() => handleSaveGrade(att.id)}
                         style={{
-                          background: '#16a34a',
-                          color: '#fff',
+                          background: 'var(--ok-deep)',
+                          color: 'var(--sheet)',
                           border: 'none',
                           padding: '6px 12px',
                           borderRadius: 4,

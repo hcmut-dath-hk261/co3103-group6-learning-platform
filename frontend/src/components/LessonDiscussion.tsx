@@ -3,9 +3,10 @@ import { createLessonThread, createThreadPost, fetchLessonThreads, fetchThreadPo
 import { useMockAuth } from '../api'
 import { ContentReportAction } from './ContentReportAction'
 import styles from './LessonDiscussion.module.css'
+import { formatDateTime } from '../format'
 
 function stamp(value: string) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return formatDateTime(value)
 }
 
 export function LessonDiscussion({ lessonId, allowQuestions = true }: { lessonId: number; allowQuestions?: boolean }) {

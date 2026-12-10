@@ -14,6 +14,8 @@ import {
   type Recommendation, type Topic, type TopicMastery,
 } from './learnerData'
 import styles from './LearnerScreens.module.css'
+import { formatDate, formatDateTime } from './format'
+import { Icon } from './components/Icon'
 
 function LearnerLayout({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth()
@@ -113,7 +115,7 @@ function NotificationCenter({ navigate }: { navigate: (to: string) => void }) {
         <button type="button" className={`${styles.notificationItem} ${item.read_at === null ? styles.notificationUnread : ''}`} onClick={() => void openNotification(item)}>
           <span className={styles.notificationItemTitle}>{item.title}{item.read_at === null && <span className={styles.unreadDot} aria-label="Unread" />}</span>
           {item.body && <span className={styles.notificationBody}>{item.body}</span>}
-          <time dateTime={item.created_at}>{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.created_at))}</time>
+          <time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time>
         </button>
       </li>)}</ul> : <p className={styles.notificationEmpty}>You’re all caught up.</p>}
     </section>}
@@ -194,7 +196,7 @@ function FileMaterial({ material }: { material: Material }) {
     }
   }
   return <div className={styles.fileMaterial}>
-    <span className={styles.fileMaterialName}><span aria-hidden="true">📄</span> {material.file_name}</span>
+    <span className={styles.fileMaterialName}><Icon name="file" /> {material.file_name}</span>
     <Button variant="secondary" disabled={busy} onClick={download}>{busy ? 'Downloading…' : 'Download file'}</Button>
     {error && <p className={styles.mediaError} role="alert">{error}</p>}
   </div>
@@ -516,7 +518,7 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
           {assessments.filter((item) => item.kind === 'quiz').map((quiz) => {
             const chapterTitle = course?.chapters.find((chapter) => chapter.id === quiz.chapter_id)?.title
             const quizDetails = [
-              quiz.due_at ? `Due ${new Date(quiz.due_at).toLocaleDateString()}` : 'No due date',
+              quiz.due_at ? `Due ${formatDate(quiz.due_at)}` : 'No due date',
               quiz.max_attempts === null ? 'Unlimited attempts' : `${quiz.max_attempts} attempt${quiz.max_attempts === 1 ? '' : 's'} allowed`,
             ].join(' · ')
             const completed = completedQuizIds.includes(quiz.id)
@@ -526,7 +528,7 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
         </section>
         <section className={styles.courseQuizSection}>
           <h3>Assignments</h3>
-          {assessments.filter((item) => item.kind === 'assignment').map((assignment) => <Link className={styles.outlineQuiz} key={assignment.id} to={`/courses/${courseId}/assignments/${assignment.id}`}><span aria-hidden="true">↥</span><span className={styles.outlineQuizText}><strong>{assignment.title}</strong><small>{assignment.chapter_id === null ? 'Course-wide' : course?.chapters.find((chapter) => chapter.id === assignment.chapter_id)?.title ?? 'Module assignment'}</small><small className={styles.outlineQuizDetails}>{assignment.due_at ? `Due ${new Date(assignment.due_at).toLocaleDateString()}` : 'No due date'}</small></span></Link>)}
+          {assessments.filter((item) => item.kind === 'assignment').map((assignment) => <Link className={styles.outlineQuiz} key={assignment.id} to={`/courses/${courseId}/assignments/${assignment.id}`}><span aria-hidden="true">↥</span><span className={styles.outlineQuizText}><strong>{assignment.title}</strong><small>{assignment.chapter_id === null ? 'Course-wide' : course?.chapters.find((chapter) => chapter.id === assignment.chapter_id)?.title ?? 'Module assignment'}</small><small className={styles.outlineQuizDetails}>{assignment.due_at ? `Due ${formatDate(assignment.due_at)}` : 'No due date'}</small></span></Link>)}
           {assessments.every((item) => item.kind !== 'assignment') && !assessmentError && <p className={styles.noQuizText}>No published assignments in this course yet.</p>}
         </section>
         {assessmentError && <ErrorNotice message={assessmentError} onRetry={() => setAssessmentRefresh((value) => value + 1)} />}
@@ -620,7 +622,7 @@ function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assess
       <p className={styles.eyebrow}>COURSE ASSIGNMENT</p>
       <h1>{assessment.title}</h1>
       <p className={styles.assignmentInstructions}>{assessment.instructions || 'Upload your work as a file. Your instructor will review the submission and provide a score and feedback.'}</p>
-      <div className={styles.assignmentMeta}><span>{assessment.due_at ? `Due ${new Date(assessment.due_at).toLocaleString()}` : 'No due date'}</span><span>{attempt ? `Attempt started ${new Date(attempt.started_at).toLocaleDateString()}` : 'Not submitted'}</span></div>
+      <div className={styles.assignmentMeta}><span>{assessment.due_at ? `Due ${formatDateTime(assessment.due_at)}` : 'No due date'}</span><span>{attempt ? `Attempt started ${formatDate(attempt.started_at)}` : 'Not submitted'}</span></div>
       {error && <ErrorNotice message={error} />}
       {attempt?.status === 'graded' ? <section className={styles.assignmentResult} aria-labelledby="assignment-result-title">
         <div className={styles.assignmentResultHeading}><div><p className={styles.eyebrow}>GRADED</p><h2 id="assignment-result-title">Your result</h2></div><strong>{attempt.score ?? '—'}{attempt.max_score !== null ? ` / ${attempt.max_score}` : ''}</strong></div>
@@ -628,7 +630,7 @@ function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assess
         {fileName && <p className={styles.assignmentSubmittedFile}>Submitted file: <strong>{fileName}</strong></p>}
       </section> : attempt?.status === 'submitted' ? <section className={styles.assignmentSubmitted} aria-live="polite">
         <span className={styles.assignmentStatus}>Submitted · Awaiting grading</span>
-        {attempt.submitted_at && <p>Submitted {new Date(attempt.submitted_at).toLocaleString()}</p>}
+        {attempt.submitted_at && <p>Submitted {formatDateTime(attempt.submitted_at)}</p>}
         {fileName && <p>File: <strong>{fileName}</strong></p>}
         <button type="button" disabled={busy} onClick={() => void refreshAttempt()}>{busy ? 'Refreshing…' : 'Refresh status'}</button>
         {useMockAuth && <button type="button" disabled={busy} onClick={() => void previewGrade()}>{busy ? 'Loading…' : 'Preview a graded result'}</button>}
