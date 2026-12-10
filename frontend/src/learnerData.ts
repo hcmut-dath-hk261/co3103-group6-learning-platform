@@ -2,7 +2,7 @@ import { ApiError, request, useMockAuth, type Learner } from './api'
 
 export type Topic = { id: number; slug: string; name: string; description: string }
 export type CourseTopic = { topic_id: number; slug: string; name: string; role: 'teaches' | 'requires'; weight: number }
-export type Lesson = { id: number; chapter_id: number; position: number; title: string; summary: string; material_kinds: Array<'text' | 'video'> }
+export type Lesson = { id: number; chapter_id: number; position: number; title: string; summary: string; material_kinds: Array<'text' | 'video' | 'file'> }
 export type Chapter = { id: number; course_id: number; position: number; title: string; lessons: Lesson[] }
 export type Course = {
   id: number; slug: string; title: string; summary: string; level: 'beginner' | 'intermediate' | 'advanced'
@@ -10,7 +10,7 @@ export type Course = {
   published_at: string | null; created_at: string; updated_at: string; topics: CourseTopic[]
 }
 export type CourseDetail = Course & { prerequisite_courses: Array<{ id: number; slug: string; title: string; level: Course['level']; topic_slugs: string[] }>; chapters: Chapter[] }
-export type Material = { id: number; lesson_id: number; position: number; kind: 'text' | 'video'; title: string; body: string | null; url: string | null }
+export type Material = { id: number; lesson_id: number; position: number; kind: 'text' | 'video' | 'file'; title: string; body: string | null; url: string | null; file_name?: string | null }
 export type LessonDetail = Lesson & { course_id: number; materials: Material[]; prev_lesson_id: number | null; next_lesson_id: number | null }
 export type Enrolment = {
   id: number; user_id: number; course_id: number; course: Course; status: 'active' | 'completed' | 'left'
@@ -217,6 +217,24 @@ export async function uploadAssignmentFile(attemptId: number, file: File): Promi
   state.assignment_attempts[Number(assessmentId)] = updated
   saveLocal(state)
   return updated
+}
+// Tải file của học liệu dạng file. Route cần token nên không dùng thẻ <a href> trực tiếp được.
+export async function downloadMaterialFile(material: Material): Promise<void> {
+  if (useMockAuth) throw new ApiError('File downloads need the live API.', 'not_available', undefined, 501)
+  const token = (JSON.parse(localStorage.getItem(sessionKey) ?? 'null') as { access_token?: string } | null)?.access_token
+  const response = await fetch(`/api/materials/${material.id}/file`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } }
+    throw new ApiError(payload.error?.message ?? `The server returned an error (${response.status}).`, payload.error?.code ?? 'request_failed', undefined, response.status)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = material.file_name ?? material.title
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 export async function submitAssignmentAttempt(attemptId: number): Promise<Attempt> {
   if (!useMockAuth) return request<Attempt>(`/api/attempts/${attemptId}/submit`, { method: 'POST' })

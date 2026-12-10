@@ -74,3 +74,49 @@ test('reuses the open assignment attempt after a file upload fails', async () =>
   expect(upload).toHaveBeenCalledTimes(2)
   expect(upload.mock.calls[1][0]).toBe(attempt.id)
 })
+
+test('lesson page offers a download for a file material', async () => {
+  vi.stubEnv('VITE_AUTH_API_MODE', 'mock')
+  const learnerData = await import('./learnerData')
+  const course = await learnerData.fetchCourse(1)
+  await learnerData.enrolInCourse(course)
+  const lesson = await learnerData.fetchLesson(course, 101)
+  const material = { id: 77, lesson_id: 101, position: 2, kind: 'file' as const, title: 'Slides', body: null, url: null, file_name: 'week1-slides.pdf' }
+  vi.spyOn(learnerData, 'fetchLesson').mockResolvedValue({ ...lesson, materials: [material] })
+  const download = vi.spyOn(learnerData, 'downloadMaterialFile').mockResolvedValue()
+
+  const [{ default: LearnerScreens }, { Router }, { AuthProvider }] = await Promise.all([
+    import('./LearnerScreens'), import('./router'), import('./auth'),
+  ])
+  window.history.replaceState(null, '', '/courses/1/lessons/101')
+  render(<Router><AuthProvider><LearnerScreens /></AuthProvider></Router>)
+
+  expect(await screen.findByText('week1-slides.pdf')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Download file' }))
+  await waitFor(() => expect(download).toHaveBeenCalledWith(material))
+})
+
+test('downloadMaterialFile sends the token and saves the file under its name', async () => {
+  localStorage.setItem('co3103.auth.session', JSON.stringify({ access_token: 'tok', user: { id: 1 } }))
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(['%PDF']) })
+  vi.stubGlobal('fetch', fetchMock)
+  const createObjectURL = vi.fn(() => 'blob:material')
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const { downloadMaterialFile } = await import('./learnerData')
+
+  await downloadMaterialFile({ id: 5, lesson_id: 1, position: 1, kind: 'file', title: 'Slides', body: null, url: null, file_name: 'slides.pdf' })
+
+  expect(fetchMock).toHaveBeenCalledWith('/api/materials/5/file', { headers: { Authorization: 'Bearer tok' } })
+  expect(click).toHaveBeenCalledTimes(1)
+  expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('slides.pdf')
+  click.mockRestore()
+  vi.unstubAllGlobals()
+})
+
+test('downloadMaterialFile reports the API error message', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: { code: 'not_found', message: 'Material not found' } }) }))
+  const { downloadMaterialFile } = await import('./learnerData')
+  await expect(downloadMaterialFile({ id: 9, lesson_id: 1, position: 1, kind: 'file', title: 'x', body: null, url: null, file_name: 'x.pdf' })).rejects.toThrow('Material not found')
+  vi.unstubAllGlobals()
+})
