@@ -7,9 +7,10 @@ import { NewCourse } from './NewCourse';
 import { CourseEditor } from './CourseEditor';
 import { QuizEditor } from './QuizEditor';
 import { NewQuiz } from './NewQuiz';
+import { LessonDiscussions } from './LessonDiscussions';
 
 export const InstructorWorkspace = () => {
-  const [view, setView] = useState<'my_courses' | 'new_course' | 'editor' | 'quiz' | 'new_quiz'>('my_courses');
+  const [view, setView] = useState<'my_courses' | 'new_course' | 'editor' | 'quiz' | 'new_quiz' | 'discussions'>('my_courses');
   const [activeCourseId, setActiveCourseId] = useState<number>(1);
   const { user, signOut } = useAuth();
   const { navigate } = useRouter();
@@ -40,6 +41,13 @@ export const InstructorWorkspace = () => {
                 onClick={() => setView('my_courses')}
               >
                 Course Authoring
+              </button>
+              <button
+                type="button"
+                className={`${styles.navLink} ${view === 'discussions' ? styles.navLinkActive : ''}`}
+                onClick={() => setView('discussions')}
+              >
+                Discussions
               </button>
               <button
                 type="button"
@@ -112,6 +120,8 @@ export const InstructorWorkspace = () => {
             onBack={() => setView('editor')}
           />
         )}
+
+        {view === 'discussions' && <LessonDiscussions />}
 
         {view === 'new_quiz' && (
           <NewQuiz

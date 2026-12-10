@@ -87,7 +87,7 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
     setSaving(true);
     try {
       setQuiz(await courseService.saveCourseQuiz(quiz));
-      alert('Quiz saved and Topic assigned!');
+      alert('Quiz saved with its topics.');
     } catch (cause) {
       setError(errorMessage(cause, 'Could not save the quiz.'));
     } finally {
@@ -99,7 +99,7 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
     return (
       <div className={styles.container}>
         {error && <div className={styles.alertError} role="alert">{error}</div>}
-        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Loading Quiz Editor...</p>
+        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Loading the quiz editor…</p>
       </div>
     );
   }
