@@ -8,6 +8,8 @@ import { FileMaterialUploader } from './FileMaterialUploader';
 import { SubmissionGrading } from './SubmissionGrading';
 import { Icon } from '../../components/Icon'
 import { Notice } from '../../components/Notice';
+import Button from '../../components/Button';
+import { NewAssignmentForm } from './NewAssignmentForm';
 
 interface CourseEditorProps {
   courseId: number;
@@ -30,6 +32,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const [showGradingView, setShowGradingView] = useState(false);
   const [assignments, setAssignments] = useState<AssessmentOut[]>([]);
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<number | null>(null);
+  const [creatingAssignment, setCreatingAssignment] = useState(false);
   const [loadingAssignments, setLoadingAssignments] = useState(false);
 
   // Modals
@@ -196,13 +199,29 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
               onClick={() => setShowGradingView(false)}
               className={styles.backLink}
             >
-              ← Back to Course Editor / {course.title}
+              ← {course.title}
             </button>
             <h1 className={styles.title} style={{ marginTop: 6 }}>
-              Assignment Submissions
+              Assignments
             </h1>
           </div>
+          {!creatingAssignment && (
+            <Button onClick={() => setCreatingAssignment(true)}>New assignment</Button>
+          )}
         </div>
+
+        {creatingAssignment && (
+          <NewAssignmentForm
+            courseId={courseId}
+            chapters={course.chapters}
+            onCancel={() => setCreatingAssignment(false)}
+            onCreated={(created) => {
+              setCreatingAssignment(false);
+              setAssignments((list) => [...list, created]);
+              setSelectedAssignmentId(created.id);
+            }}
+          />
+        )}
 
         {error && (
           <div className={styles.alertError} role="alert">
@@ -213,15 +232,18 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         {loadingAssignments ? (
           <p style={{ color: 'var(--ink-faint)' }}>Loading assignments...</p>
         ) : assignments.length === 0 ? (
-          <div style={{ background: 'var(--sheet)', padding: 24, borderRadius: 8, border: '1px solid var(--rule)', color: 'var(--ink-faint)' }}>
-            No assignments found in this course yet.
-          </div>
+          !creatingAssignment && (
+            <div className={styles.emptyState}>
+              <p style={{ margin: 0, fontWeight: 600, color: 'var(--ink)' }}>No assignments yet</p>
+              <p style={{ margin: '6px 0 0' }}>Create one and learners can upload their work from the course page.</p>
+            </div>
+          )
         ) : (
           <div>
-            {assignments.length > 1 && (
+            {assignments.length > 0 && (
               <div style={{ marginBottom: 16 }}>
                 <label htmlFor="assignment-select" style={{ marginRight: 10, fontWeight: 500 }}>
-                  Select Assignment:
+                  Assignment
                 </label>
                 <select
                   id="assignment-select"
@@ -270,7 +292,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
             onClick={handleOpenGrading}
             className={styles.btnOutline}
           >
-            <Icon name="grade" /> Grade submissions
+            <Icon name="grade" /> Assignments
           </button>
 
           <button

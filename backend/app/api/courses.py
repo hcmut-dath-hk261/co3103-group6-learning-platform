@@ -61,6 +61,7 @@ from app.schemas.courses import (
     MaterialOut,
     MaterialUpdate,
     MyCourseListParams,
+    MyCourseOut,
     TopicOut,
     _trimmed_title,
 )
@@ -765,7 +766,7 @@ def _filter_courses(stmt, params: MyCourseListParams | AdminCourseListParams):
     return stmt
 
 
-@router.get("/me/courses", response_model=Page[CourseOut])
+@router.get("/me/courses", response_model=Page[MyCourseOut])
 def list_my_courses(
     session: Annotated[Session, Depends(get_session)],
     user: Authors,
@@ -773,7 +774,20 @@ def list_my_courses(
 ) -> dict:
     stmt = _filter_courses(select(Course).where(Course.instructor_id == user.id), params)
     page = paginate(session, stmt.order_by(*_MY_COURSE_SORTS[params.sort]), params)
-    page["items"] = _course_cards(session, page["items"])
+    cards = _course_cards(session, page["items"])
+    counts = dict(
+        session.execute(
+            select(Enrolment.course_id, func.count(Enrolment.id))
+            .where(
+                Enrolment.course_id.in_([c.id for c in cards]),
+                Enrolment.status.in_((EnrolmentStatus.ACTIVE, EnrolmentStatus.COMPLETED)),
+            )
+            .group_by(Enrolment.course_id)
+        ).all()
+    )
+    page["items"] = [
+        MyCourseOut(**card.model_dump(), learner_count=counts.get(card.id, 0)) for card in cards
+    ]
     return page
 
 

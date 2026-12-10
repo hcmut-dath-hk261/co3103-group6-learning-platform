@@ -26,7 +26,7 @@ const thread: interaction.Thread = {
 };
 
 beforeEach(() => {
-  vi.spyOn(courseService, 'getMyCourses').mockResolvedValue([course]);
+  vi.spyOn(courseService, 'getMyCourses').mockResolvedValue([{ ...course, learner_count: 0 }]);
   vi.spyOn(courseService, 'getCourseDetail').mockResolvedValue(detail);
   vi.spyOn(interaction, 'fetchThreadPosts').mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10 });
 });

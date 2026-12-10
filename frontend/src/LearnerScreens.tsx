@@ -554,6 +554,13 @@ function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assess
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [courseTitle, setCourseTitle] = useState('')
+
+  useEffect(() => {
+    let active = true
+    fetchCourse(courseId).then((detail) => { if (active) setCourseTitle(detail.title) }).catch(() => undefined)
+    return () => { active = false }
+  }, [courseId])
 
   useEffect(() => {
     let active = true
@@ -609,7 +616,7 @@ function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assess
 
   const fileName = attempt?.file_key?.split('/').at(-1) ?? ''
   return <LearnerLayout>
-    <div className={styles.breadcrumbs}><Link to="/my-learning">My learning</Link><span>/</span><Link to={`/courses/${courseId}`}>{`Course ${courseId}`}</Link><span>/</span><span>Assignment</span></div>
+    <div className={styles.breadcrumbs}><Link to="/my-learning">My learning</Link><span>/</span><Link to={`/courses/${courseId}`}>{courseTitle || 'Course'}</Link><span>/</span><span>{assessment?.title ?? 'Assignment'}</span></div>
     {loading ? <div className={styles.loadingPanel}>Loading assignment…</div> : error && !assessment ? <ErrorNotice message={error} /> : assessment && <section className={styles.assignmentPage}>
       <p className={styles.eyebrow}>COURSE ASSIGNMENT</p>
       <h1>{assessment.title}</h1>

@@ -4,7 +4,7 @@ import styles from './FormInput.module.css';
 export interface FormInputProps {
   label: string;
   name: string;
-  type?: 'text' | 'email' | 'password' | 'number' | 'select' | 'textarea';
+  type?: 'text' | 'email' | 'password' | 'number' | 'select' | 'textarea' | 'datetime-local';
   value: string | number;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
   placeholder?: string;
@@ -51,7 +51,7 @@ const FormInput: React.FC<FormInputProps> = ({
           aria-describedby={error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined}
           required={required}
         >
-          <option value="">Select...</option>
+          <option value="">{placeholder ?? 'Select…'}</option>
           {options?.map((opt) => (
             <option key={String(opt.value)} value={opt.value}>
               {opt.label}

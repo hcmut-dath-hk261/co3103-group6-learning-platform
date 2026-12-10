@@ -181,6 +181,12 @@ class AttemptOut(BaseModel):
         return storage.file_name(self.file_key) if "/" in self.file_key else self.file_key
 
 
+class AttemptListOut(AttemptOut):
+    """Một lượt làm trong danh sách chấm bài, kèm tên học viên để giảng viên khỏi đoán theo id."""
+
+    learner_name: str | None = None
+
+
 class MyAttemptOut(AttemptOut):
     assessment_title: str
     assessment_kind: AssessmentKind

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { CourseOut } from '../../types/course';
+import type { MyCourseOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
 import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
@@ -11,7 +11,7 @@ interface MyCoursesProps {
 }
 
 export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCourse }) => {
-  const [courses, setCourses] = useState<CourseOut[]>([]);
+  const [courses, setCourses] = useState<MyCourseOut[]>([]);
   const [activeTab, setActiveTab] = useState<'all' | 'published' | 'draft'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [error, setError] = useState('');
@@ -127,7 +127,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
                     <span className={c.status === 'published' ? styles.badgePublished : styles.badgeDraft}>
                       {c.status === 'published' ? 'Published' : 'Draft'}
                     </span>
-                    <span>0 students</span>
+                    <span>{c.learner_count === 1 ? '1 learner' : `${c.learner_count ?? 0} learners`}</span>
                   </div>
                 </div>
               </div>

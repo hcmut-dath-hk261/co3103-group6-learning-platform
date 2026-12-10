@@ -568,6 +568,11 @@ def test_owner_sees_all_attempts_and_learners_only_their_own(client, world, db_s
 
     assert [a["id"] for a in as_learner["items"]] == [mine]
     assert [a["id"] for a in as_owner["items"]] == [mine, theirs]
+    # Giảng viên chấm bài thấy tên học viên chứ không chỉ id.
+    assert [a["learner_name"] for a in as_owner["items"]] == [
+        world["learner"].full_name,
+        other.full_name,
+    ]
     peek = client.get(f"/api/attempts/{theirs}", headers=_bearer(world["learner"]))
     assert peek.status_code == 403
     assert peek.json()["error"]["code"] == "not_attempt_owner"
