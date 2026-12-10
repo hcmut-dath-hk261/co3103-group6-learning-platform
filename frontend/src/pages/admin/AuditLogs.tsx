@@ -1,7 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { adminService, type AuditLog } from '../../services/adminService';
 import { formatDateTime } from '../../format'
-import { Icon } from '../../components/Icon'
+import { Notice } from '../../components/Notice';
 
 const PAGE_SIZE = 20;
 
@@ -65,15 +65,9 @@ export function AuditLogs() {
 
   return (
     <div style={{ background: 'var(--sheet)', borderRadius: 8, padding: 20, border: '1px solid var(--rule)' }}>
-      <h3 style={{ marginTop: 0, marginBottom: 16 }}>Audit Log</h3>
 
       {errorMessage && (
-        <div
-          role="alert"
-          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          <Icon name="alert" /> {errorMessage}
-        </div>
+        <Notice tone="error">{errorMessage}</Notice>
       )}
 
       <form onSubmit={handleApplyFilters} style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>

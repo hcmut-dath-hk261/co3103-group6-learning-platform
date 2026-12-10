@@ -236,7 +236,8 @@ function pageTitle(pathname: string): string {
     [/^\/courses\/\d+/, 'Course'],
     [/^\/admin$/, 'Administration'],
     [/^\/instructor\/courses\/new$/, 'New course'],
-    [/^\/instructor\/courses\/\d+\/quizzes\//, 'Quiz editor'],
+    [/^\/instructor\/courses\/\d+\/quiz/, 'Quiz editor'],
+    [/^\/instructor\/discussions$/, 'Discussions'],
     [/^\/instructor\/courses\/\d+/, 'Course editor'],
     [/^\/instructor/, 'My courses'],
   ]

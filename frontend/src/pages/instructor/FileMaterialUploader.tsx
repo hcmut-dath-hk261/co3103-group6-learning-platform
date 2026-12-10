@@ -1,6 +1,8 @@
 import { useState, useRef } from 'react';
 import { courseService, type FileMaterial } from '../../services/courseService';
 import { Icon } from '../../components/Icon'
+import { Notice } from '../../components/Notice';
+import { FilePicker } from '../../components/FilePicker';
 
 interface FileMaterialUploaderProps {
   lessonId: number | string;
@@ -71,21 +73,11 @@ export function FileMaterialUploader({
       </strong>
 
       {errorMessage && (
-        <div
-          role="alert"
-          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: 8, borderRadius: 4, marginBottom: 10, fontSize: '0.85rem' }}
-        >
-          <Icon name="alert" /> {errorMessage}
-        </div>
+        <Notice tone="error" compact>{errorMessage}</Notice>
       )}
 
       {successMessage && (
-        <div
-          role="status"
-          style={{ background: 'var(--ok-wash)', border: '1px solid var(--ok)', color: 'var(--ok-deep)', padding: 8, borderRadius: 4, marginBottom: 10, fontSize: '0.85rem' }}
-        >
-          <Icon name="check" /> {successMessage}
-        </div>
+        <Notice tone="success" compact>{successMessage}</Notice>
       )}
 
       {existingMaterial && (
@@ -103,13 +95,7 @@ export function FileMaterialUploader({
           onChange={(e) => setFileTitle(e.target.value)}
           style={{ padding: '8px 10px', border: '1px solid var(--rule-strong)', borderRadius: 4 }}
         />
-        <input
-          ref={fileInputRef}
-          type="file"
-          aria-label="Select file to upload"
-          onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-          style={{ fontSize: '0.85rem' }}
-        />
+        <FilePicker ref={fileInputRef} ariaLabel="Select file to upload" onChange={setSelectedFile} />
         <button
           type="button"
           onClick={handleUpload}

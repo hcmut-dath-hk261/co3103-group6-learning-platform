@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { request } from '../../api';
-import { Icon } from '../../components/Icon'
+import Button from '../../components/Button'
+import Modal from '../../components/Modal'
+import { Notice } from '../../components/Notice';
 
 export type UserRole = 'learner' | 'instructor' | 'admin';
 export type UserStatus = 'active' | 'suspended';
@@ -15,7 +17,8 @@ export interface AdminUser {
   created_at?: string;
 }
 
-export function UserManagement() {
+/** currentUserId marks the signed-in admin's own row, which the backend will not let them change. */
+export function UserManagement({ currentUserId }: { currentUserId?: number } = {}) {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -54,6 +57,8 @@ export function UserManagement() {
     e.preventDefault();
     fetchUsers();
   };
+
+  const [pendingSuspend, setPendingSuspend] = useState<AdminUser | null>(null);
 
   const handleToggleSuspend = async (user: AdminUser) => {
     const isCurrentlySuspended = user.status === 'suspended';
@@ -95,26 +100,15 @@ export function UserManagement() {
 
   return (
     <div style={{ background: 'var(--sheet)', borderRadius: 8, padding: 24, border: '1px solid var(--rule)' }}>
-      <h3 style={{ marginTop: 0, marginBottom: 16 }}>User Management</h3>
 
       {/* Thông báo lỗi inline */}
       {errorMessage && (
-        <div 
-          role="alert"
-          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          <Icon name="alert" /> {errorMessage}
-        </div>
+        <Notice tone="error">{errorMessage}</Notice>
       )}
 
       {/* Thông báo thành công inline (thay thế cho alert) */}
       {successMessage && (
-        <div 
-          role="status"
-          style={{ background: 'var(--ok-wash)', border: '1px solid var(--ok)', color: 'var(--ok-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          <Icon name="check" /> {successMessage}
-        </div>
+        <Notice tone="success">{successMessage}</Notice>
       )}
 
       {/* Bộ lọc và Tìm kiếm */}
@@ -177,6 +171,7 @@ export function UserManagement() {
           <tbody>
             {users.map((u) => {
               const isSuspended = u.status === 'suspended';
+              const isSelf = u.id === currentUserId;
               return (
                 <tr key={u.id} style={{ borderBottom: '1px solid var(--sheet-sunk)' }}>
                   <td style={{ padding: '12px', fontWeight: 500 }}>{u.full_name || u.name || 'Unnamed'}</td>
@@ -184,6 +179,8 @@ export function UserManagement() {
                   <td style={{ padding: '12px' }}>
                     <select
                       value={u.role}
+                      disabled={isSelf}
+                      title={isSelf ? 'You cannot change your own role' : undefined}
                       onChange={(e) => handleChangeRole(u.id, e.target.value as UserRole)}
                       aria-label={`Change role for ${u.email}`}
                       style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--rule-strong)', fontSize: '0.85rem' }}
@@ -207,22 +204,13 @@ export function UserManagement() {
                     </span>
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSuspend(u)}
-                      style={{
-                        background: isSuspended ? 'var(--ok-deep)' : 'var(--danger)',
-                        color: 'var(--sheet)',
-                        border: 'none',
-                        padding: '6px 12px',
-                        borderRadius: 4,
-                        cursor: 'pointer',
-                        fontSize: '0.85rem',
-                        fontWeight: 500,
-                      }}
-                    >
-                      {isSuspended ? 'Activate' : 'Suspend'}
-                    </button>
+                    {isSelf ? (
+                      <span style={{ color: 'var(--ink-faint)', fontSize: '0.8rem' }}>You</span>
+                    ) : isSuspended ? (
+                      <Button size="sm" variant="secondary" onClick={() => handleToggleSuspend(u)} ariaLabel={`Activate ${u.full_name}`}>Activate</Button>
+                    ) : (
+                      <Button size="sm" variant="dangerQuiet" onClick={() => setPendingSuspend(u)} ariaLabel={`Suspend ${u.full_name}`}>Suspend</Button>
+                    )}
                   </td>
                 </tr>
               );
@@ -230,6 +218,16 @@ export function UserManagement() {
           </tbody>
         </table>
       )}
+      <Modal
+        isOpen={pendingSuspend !== null}
+        onClose={() => setPendingSuspend(null)}
+        onConfirm={() => { if (pendingSuspend) void handleToggleSuspend(pendingSuspend); setPendingSuspend(null); }}
+        title="Suspend this account?"
+        confirmText="Suspend account"
+        variant="danger"
+      >
+        <p>{pendingSuspend?.full_name} ({pendingSuspend?.email}) will be signed out and cannot sign in until an administrator activates the account again. The action is recorded in the audit log.</p>
+      </Modal>
     </div>
   );
 }

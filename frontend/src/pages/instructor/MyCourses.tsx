@@ -3,6 +3,7 @@ import type { CourseOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
 import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
+import { CourseArt } from '../../components/CourseArt';
 
 interface MyCoursesProps {
   onCreateCourse: () => void;
@@ -119,14 +120,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
           {filteredCourses.map((c) => (
             <div key={c.id} className={styles.courseCard}>
               <div>
-                <div className={styles.courseCover}>
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" style={{ color: 'var(--ink-ghost)' }} strokeWidth="1.5">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                    <circle cx="8.5" cy="8.5" r="1.5"/>
-                    <polyline points="21 15 16 10 5 21"/>
-                  </svg>
-                  <span style={{ marginTop: '8px' }}>Course cover image</span>
-                </div>
+                <CourseArt id={c.id} level={c.level} topic={c.topics.find((topic) => topic.role === 'teaches')?.name} />
                 <div className={styles.courseBody}>
                   <h3 className={styles.courseTitle}>{c.title}</h3>
                   <div className={styles.courseMeta}>

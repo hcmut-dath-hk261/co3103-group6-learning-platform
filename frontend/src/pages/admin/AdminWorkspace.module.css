@@ -474,9 +474,9 @@
 }
 
 .pageBtnActive {
-  background: var(--ink);
+  background: var(--accent);
   color: var(--sheet);
-  border-color: var(--ink);
+  border-color: var(--accent);
 }
 
 /* ==========================================================

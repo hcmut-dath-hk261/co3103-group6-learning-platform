@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { adminService, type AdminCourseReportItem } from '../../services/adminService';
-import { Icon } from '../../components/Icon'
+import { Notice } from '../../components/Notice';
 
 export function CourseReport() {
   const [courses, setCourses] = useState<AdminCourseReportItem[]>([]);
@@ -38,19 +38,7 @@ export function CourseReport() {
       <h3 style={{ marginTop: 0, marginBottom: 16 }}>Course Performance Reports</h3>
 
       {errorMessage && (
-        <div
-          role="alert"
-          style={{
-            background: 'var(--danger-wash)',
-            border: '1px solid var(--danger)',
-            color: 'var(--danger-deep)',
-            padding: '10px 14px',
-            borderRadius: 6,
-            marginBottom: 16,
-          }}
-        >
-          <Icon name="alert" /> {errorMessage}
-        </div>
+        <Notice tone="error">{errorMessage}</Notice>
       )}
 
       {loading ? (

@@ -16,22 +16,14 @@ import {
 import styles from './LearnerScreens.module.css'
 import { formatDate, formatDateTime } from './format'
 import { Icon } from './components/Icon'
+import { AppHeader } from './components/AppHeader'
+import { CourseArt } from './components/CourseArt'
+import { FilePicker } from './components/FilePicker'
 
 function LearnerLayout({ children }: { children: ReactNode }) {
-  const { user, signOut } = useAuth()
-  const { navigate, pathname } = useRouter()
-  const isLearningActivity = /^\/courses\/\d+\/(lessons|quiz)\//.test(pathname)
-  const activePage = pathname === '/dashboard' ? 'dashboard' : pathname === '/my-learning' || isLearningActivity ? 'learning' : pathname === '/catalog' || pathname.startsWith('/courses/') ? 'catalog' : ''
+  const { navigate } = useRouter()
   return <div className={styles.shell}>
-    <header className={styles.header}>
-      <Link className={styles.brand} to="/dashboard"><span className={styles.brandMark}>C</span><span>CO3103 · Group 6</span></Link>
-      <nav className={styles.nav} aria-label="Learner navigation">
-        <Link className={activePage === 'dashboard' ? styles.activeNav : ''} to="/dashboard">Dashboard</Link>
-        <Link className={activePage === 'catalog' ? styles.activeNav : ''} to="/catalog">Course Catalog</Link>
-        <Link className={activePage === 'learning' ? styles.activeNav : ''} to="/my-learning">My learning</Link>
-      </nav>
-      <div className={styles.profile}><NotificationCenter navigate={navigate} /><span className={styles.avatar}>{(user?.full_name ?? 'L').slice(0, 1).toUpperCase()}</span><span className={styles.profileName}>{user?.full_name ?? 'Learner'}</span><button className={styles.signOut} type="button" onClick={() => { signOut(); navigate('/') }}>Sign out</button></div>
-    </header>
+    <AppHeader bell={<NotificationCenter navigate={navigate} />} />
     <main className={styles.main}>{children}</main>
     <footer className={styles.footer}>CO3103 · Group 6 <span>Learn at your own pace</span></footer>
   </div>
@@ -205,7 +197,7 @@ function FileMaterial({ material }: { material: Material }) {
 function CourseCard({ course, action = 'View course' }: { course: Course; action?: string }) {
   const taught = course.topics.filter((topic) => topic.role === 'teaches')
   return <article className={styles.courseCard}>
-    <div className={styles.courseArt}><span className={styles.artBadge}>{course.level}</span><div className={styles.artShape} aria-hidden="true"><span /></div><span className={styles.artLabel}>{taught[0]?.name ?? 'Programming'}</span></div>
+    <CourseArt id={course.id} level={course.level} topic={taught[0]?.name} />
     <div className={styles.courseCardBody}>
       <div className={styles.courseMeta}><span>Course</span><span className={styles.metaDot} /> <span>{course.instructor_name}</span></div>
       <h3>{course.title}</h3>
@@ -367,7 +359,7 @@ function CourseScreen({ courseId }: { courseId: number }) {
         </section>}
       </section>
       <aside className={styles.coursePreviewPanel}>
-        <div className={styles.courseArt}><span className={styles.artBadge}>{course.level}</span><div className={styles.artShape} aria-hidden="true"><span /></div><span className={styles.artLabel}>{taughtTopics[0]?.name ?? 'Course overview'}</span></div>
+        <CourseArt id={course.id} level={course.level} topic={taughtTopics[0]?.name ?? 'Course overview'} className={styles.previewArt} />
         <p className={styles.previewStatus}>{course.status}</p>
         <h2>{enrolment ? 'You’re enrolled' : 'Course overview'}</h2>
         {enrolment ? <><p className={styles.previewSummary}>{enrolment.completed_lesson_ids.length} of {enrolment.total_lessons} lessons completed · {progressPercent}%</p><div className={styles.progressTrack} role="progressbar" aria-label="Course progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent}><span style={{ width: `${progressPercent}%` }} /></div>{resumeLesson && <p className={styles.resumeLesson}>Continue with Lesson {resumeLessonNumber}: {resumeLesson.title}</p>}</> : <p className={styles.previewSummary}>Explore the curriculum and prerequisites, then enroll to save your progress.</p>}
@@ -635,8 +627,8 @@ function AssignmentScreen({ courseId, assessmentId }: { courseId: number; assess
         <button type="button" disabled={busy} onClick={() => void refreshAttempt()}>{busy ? 'Refreshing…' : 'Refresh status'}</button>
         {useMockAuth && <button type="button" disabled={busy} onClick={() => void previewGrade()}>{busy ? 'Loading…' : 'Preview a graded result'}</button>}
       </section> : <form className={styles.assignmentUpload} onSubmit={(event) => void submit(event)}>
-        <label htmlFor="assignment-file">Choose a file</label>
-        <input id="assignment-file" type="file" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError('') }} disabled={busy} />
+        <span className={styles.uploadLabel}>Your submission</span>
+        <FilePicker ariaLabel="Choose a file" onChange={(picked) => { setFile(picked); setError('') }} disabled={busy} />
         {file && <p className={styles.selectedFile}>Selected: <strong>{file.name}</strong> · {(file.size / 1024).toFixed(1)} KB</p>}
         {!file && attempt?.file_key && <p className={styles.selectedFile}>Uploaded: <strong>{fileName}</strong></p>}
         <button type="submit" disabled={busy || (!file && !attempt?.file_key)}>{busy ? 'Submitting…' : 'Submit assignment'}</button>

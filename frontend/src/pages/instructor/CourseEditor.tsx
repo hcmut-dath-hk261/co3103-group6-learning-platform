@@ -7,6 +7,7 @@ import styles from './InstructorWorkspace.module.css';
 import { FileMaterialUploader } from './FileMaterialUploader';
 import { SubmissionGrading } from './SubmissionGrading';
 import { Icon } from '../../components/Icon'
+import { Notice } from '../../components/Notice';
 
 interface CourseEditorProps {
   courseId: number;
@@ -307,19 +308,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
       )}
 
       {successMessage && (
-        <div
-          role="status"
-          style={{
-            background: 'var(--ok-wash)',
-            border: '1px solid var(--ok)',
-            color: 'var(--ok-deep)',
-            padding: '10px 14px',
-            borderRadius: 6,
-            marginBottom: 16,
-          }}
-        >
-          <Icon name="check" /> {successMessage}
-        </div>
+        <Notice tone="success">{successMessage}</Notice>
       )}
 
       {/* 2-Column Main Workspace */}
@@ -521,16 +510,14 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         isOpen={showPublishModal}
         onClose={() => setShowPublishModal(false)}
         onConfirm={confirmPublish}
-        title="Publish Course Confirmation"
-        confirmText="Confirm Publish"
+        title="Publish this course?"
+        confirmText="Publish course"
       >
         <p style={{ fontSize: '0.875rem', color: 'var(--ink-soft)', marginBottom: '8px' }}>
-          Are you sure you want to publish this course? Once published, learners will be able to discover and enroll in it.
+          Learners will be able to find this course in the catalog and enroll in it.
         </p>
         {publishError && (
-          <div className={styles.alertError}>
-            <Icon name="alert" /> {publishError}
-          </div>
+          <Notice tone="error" compact>{publishError}</Notice>
         )}
       </Modal>
     </div>

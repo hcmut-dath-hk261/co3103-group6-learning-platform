@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { courseService, type AttemptOut } from '../../services/courseService';
 import { formatDateTime } from '../../format'
 import { Icon } from '../../components/Icon'
+import Button from '../../components/Button'
+import { Notice } from '../../components/Notice';
 
 export function SubmissionGrading({ assessmentId }: { assessmentId: number | string }) {
   const [attempts, setAttempts] = useState<AttemptOut[]>([]);
@@ -115,21 +117,11 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
       </div>
 
       {errorMessage && (
-        <div
-          role="alert"
-          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          <Icon name="alert" /> {errorMessage}
-        </div>
+        <Notice tone="error">{errorMessage}</Notice>
       )}
 
       {successMessage && (
-        <div
-          role="status"
-          style={{ background: 'var(--ok-wash)', border: '1px solid var(--ok)', color: 'var(--ok-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          <Icon name="check" /> {successMessage}
-        </div>
+        <Notice tone="success">{successMessage}</Notice>
       )}
 
       {loading ? (
@@ -240,22 +232,7 @@ export function SubmissionGrading({ assessmentId }: { assessmentId: number | str
                         Graded
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleSaveGrade(att.id)}
-                        style={{
-                          background: 'var(--ok-deep)',
-                          color: 'var(--sheet)',
-                          border: 'none',
-                          padding: '6px 12px',
-                          borderRadius: 4,
-                          cursor: 'pointer',
-                          fontSize: '0.85rem',
-                          fontWeight: 500,
-                        }}
-                      >
-                        Save Grade
-                      </button>
+                      <Button size="sm" onClick={() => handleSaveGrade(att.id)}>Save grade</Button>
                     )}
                   </td>
                 </tr>

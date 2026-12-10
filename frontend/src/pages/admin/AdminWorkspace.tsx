@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useRouter } from '../../router';
 import { useAuth } from '../../auth';
 import { NotificationBell } from '../../components/NotificationBell';
 import { adminService, type AuditLog } from '../../services/adminService';
@@ -9,11 +8,11 @@ import { ContentReports } from './ContentReports';
 import { AuditLogs } from './AuditLogs';
 import styles from './AdminWorkspace.module.css';
 import { formatDateTime, formatNumber } from '../../format'
-import { Icon } from '../../components/Icon'
+import { AppHeader } from '../../components/AppHeader'
+import { Notice } from '../../components/Notice';
 
 export function AdminWorkspace() {
-  const { navigate } = useRouter();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'users' | 'course-reports' | 'reports' | 'audit'
@@ -56,68 +55,9 @@ export function AdminWorkspace() {
     };
   }, [activeTab]);
 
-  const adminName = user?.full_name || 'Admin';
-  const avatarText =
-    adminName
-      .split(' ')
-      .map((w) => w[0])
-      .join('')
-      .substring(0, 2)
-      .toUpperCase() || 'AD';
-
-  const handleSignOut = async () => {
-    if (signOut) {
-      await signOut();
-    } else {
-      localStorage.removeItem('co3103.auth.session');
-    }
-    navigate('/login');
-  };
-
   return (
     <div className={styles.shell}>
-      <header className={styles.header}>
-        <button
-          type="button"
-          className={styles.brand}
-          onClick={() => setActiveTab('overview')}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-        >
-          <span className={styles.brandMark}>C</span>
-          <span>CO3103 · Group 6</span>
-        </button>
-
-        <nav className={styles.nav}>
-          <button
-            type="button"
-            className={activeTab === 'overview' ? styles.activeNav : ''}
-            onClick={() => setActiveTab('overview')}
-          >
-            Dashboard
-          </button>
-
-          <button
-            type="button"
-            className={activeTab !== 'overview' ? styles.activeNav : ''}
-            onClick={() => setActiveTab('users')}
-          >
-            Admin Workspace
-          </button>
-        </nav>
-
-        <div className={styles.profile}>
-          <NotificationBell />
-          <span className={styles.avatar}>{avatarText}</span>
-          <span className={styles.profileName}>{adminName}</span>
-          <button
-            type="button"
-            className={styles.signOut}
-            onClick={handleSignOut}
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
+      <AppHeader bell={<NotificationBell />} />
 
       <main className={styles.main}>
         <div className={styles.pageIntro}>
@@ -183,19 +123,7 @@ export function AdminWorkspace() {
         {activeTab === 'overview' && (
           <div>
             {overviewError && (
-              <div
-                role="alert"
-                style={{
-                  background: 'var(--danger-wash)',
-                  border: '1px solid var(--danger)',
-                  color: 'var(--danger-deep)',
-                  padding: '10px 14px',
-                  borderRadius: 6,
-                  marginBottom: 16,
-                }}
-              >
-                <Icon name="alert" /> {overviewError}
-              </div>
+              <Notice tone="error">{overviewError}</Notice>
             )}
 
             <div className={styles.statsOverviewGrid}>
@@ -266,7 +194,7 @@ export function AdminWorkspace() {
           </div>
         )}
 
-        {activeTab === 'users' && <UserManagement />}
+        {activeTab === 'users' && <UserManagement currentUserId={user?.id} />}
         {activeTab === 'course-reports' && <CourseReport />}
         {activeTab === 'reports' && <ContentReports />}
         {activeTab === 'audit' && <AuditLogs />}

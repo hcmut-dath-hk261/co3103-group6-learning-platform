@@ -8,7 +8,7 @@
   min-height: 100vh;
   background-color: var(--sheet);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* 1. SIDEBAR TRÁI */
@@ -170,9 +170,9 @@
 
 /* Các loại nút theo Figma */
 .btnPrimary {
-  background-color: var(--ink);
+  background-color: var(--accent);
   color: var(--sheet);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
   padding: 8px 16px;
   border-radius: var(--radius-s);
   font-size: 0.875rem;
@@ -185,7 +185,8 @@
 }
 
 .btnPrimary:hover {
-  opacity: 0.9;
+  background-color: var(--accent-deep);
+  border-color: var(--accent-deep);
 }
 
 .btnOutline {
@@ -476,9 +477,9 @@
 
 /* Nút bấm chuẩn Figma */
 .btnPrimary {
-  background-color: var(--ink);
+  background-color: var(--accent);
   color: var(--sheet);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
   padding: 8px 16px;
   border-radius: var(--radius-s);
   font-size: 0.875rem;
@@ -828,11 +829,11 @@
 
 .alertError {
   padding: 10px 14px;
-  background-color: var(--sheet-tint);
-  border: 1px solid var(--danger-wash);
+  background-color: var(--danger-wash);
+  box-shadow: inset 0 0 0 1px var(--danger-soft);
   color: var(--danger-deep);
-  border-radius: var(--radius-s);
-  font-size: 0.8125rem;
+  border-radius: var(--radius-m);
+  font-size: 0.875rem;
   margin-top: 8px;
 }
 
@@ -1020,7 +1021,7 @@
   background-color: var(--sheet-tint);
   display: flex;
   flex-direction: column;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
   color: var(--ink);
 }
 

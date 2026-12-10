@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { adminService, type ContentReport } from '../../services/adminService';
-import { Icon } from '../../components/Icon'
+import Button from '../../components/Button'
+import Modal from '../../components/Modal'
+import { Notice } from '../../components/Notice';
 
 export function ContentReports() {
   const [reports, setReports] = useState<ContentReport[]>([]);
@@ -32,6 +34,8 @@ export function ContentReports() {
   }, [statusFilter, targetTypeFilter]);
 
   // Xử lý Actioned / Dismissed trực tiếp không dùng confirm/alert
+  const [pendingAction, setPendingAction] = useState<number | null>(null);
+
   const handleResolve = async (id: number, status: 'actioned' | 'dismissed') => {
     try {
       setErrorMessage(null);
@@ -48,26 +52,15 @@ export function ContentReports() {
 
   return (
     <div style={{ background: 'var(--sheet)', borderRadius: 8, padding: 24, border: '1px solid var(--rule)' }}>
-      <h3 style={{ marginTop: 0, marginBottom: 16 }}>Content Reports</h3>
 
       {/* Thông báo lỗi inline */}
       {errorMessage && (
-        <div 
-          role="alert"
-          style={{ background: 'var(--danger-wash)', border: '1px solid var(--danger)', color: 'var(--danger-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          <Icon name="alert" /> {errorMessage}
-        </div>
+        <Notice tone="error">{errorMessage}</Notice>
       )}
 
       {/* Thông báo thành công inline */}
       {successMessage && (
-        <div 
-          role="status"
-          style={{ background: 'var(--ok-wash)', border: '1px solid var(--ok)', color: 'var(--ok-deep)', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          <Icon name="check" /> {successMessage}
-        </div>
+        <Notice tone="success">{successMessage}</Notice>
       )}
 
       {/* Thanh bộ lọc chuẩn schema */}
@@ -159,40 +152,8 @@ export function ContentReports() {
                   <td style={{ padding: '12px', textAlign: 'center' }}>
                     {isOpen ? (
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleResolve(r.id, 'actioned')}
-                          aria-label={`Action report ${r.id}`}
-                          style={{
-                            background: 'var(--danger)',
-                            color: 'var(--sheet)',
-                            border: 'none',
-                            padding: '6px 12px',
-                            borderRadius: 4,
-                            cursor: 'pointer',
-                            fontSize: '0.85rem',
-                            fontWeight: 500,
-                          }}
-                        >
-                          Action
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleResolve(r.id, 'dismissed')}
-                          aria-label={`Dismiss report ${r.id}`}
-                          style={{
-                            background: 'var(--sheet-sunk)',
-                            color: 'var(--ink)',
-                            border: '1px solid var(--rule-strong)',
-                            padding: '6px 12px',
-                            borderRadius: 4,
-                            cursor: 'pointer',
-                            fontSize: '0.85rem',
-                            fontWeight: 500,
-                          }}
-                        >
-                          Dismiss
-                        </button>
+                        <Button size="sm" variant="dangerQuiet" onClick={() => setPendingAction(r.id)} ariaLabel={`Action report ${r.id}`}>Hide content</Button>
+                        <Button size="sm" variant="secondary" onClick={() => handleResolve(r.id, 'dismissed')} ariaLabel={`Dismiss report ${r.id}`}>Dismiss</Button>
                       </div>
                     ) : (
                       <span style={{ color: 'var(--ink-ghost)', fontSize: '0.85rem', fontStyle: 'italic' }}>Resolved</span>
@@ -204,6 +165,16 @@ export function ContentReports() {
           </tbody>
         </table>
       )}
+      <Modal
+        isOpen={pendingAction !== null}
+        onClose={() => setPendingAction(null)}
+        onConfirm={() => { if (pendingAction !== null) void handleResolve(pendingAction, 'actioned'); setPendingAction(null); }}
+        title="Hide the reported content?"
+        confirmText="Hide content"
+        variant="danger"
+      >
+        <p>Learners will no longer see this content. The report is marked as actioned and the decision is recorded in the audit log.</p>
+      </Modal>
     </div>
   );
 }
