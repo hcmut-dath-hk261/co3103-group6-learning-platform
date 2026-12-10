@@ -5,6 +5,7 @@ import { ApiError, errorMessage, useMockAuth } from './api'
 import { Link, useRouter } from './router'
 import { fetchNotifications, markNotificationRead, type Notification } from './services/interactionService'
 import { LessonDiscussion } from './components/LessonDiscussion'
+import { ContentReportAction } from './components/ContentReportAction'
 import {
   completeLesson, downloadMaterialFile, enrolInCourse, fetchAssessment, fetchAssessments, fetchCatalog, fetchCompletedQuizIds,
   fetchAssignmentAttempt, fetchCourse, fetchEnrolment, fetchInProgressAttempt, fetchLesson, fetchMyEnrolments, fetchMyMastery, fetchRecommendations, fetchTopics,
@@ -34,6 +35,8 @@ function LearnerLayout({ children }: { children: ReactNode }) {
   </div>
 }
 
+const UNREAD_REFRESH_MS = 60_000
+
 function NotificationCenter({ navigate }: { navigate: (to: string) => void }) {
   const [unreadCount, setUnreadCount] = useState(0)
   const [notifications, setNotifications] = useState<Notification[]>([])
@@ -43,8 +46,19 @@ function NotificationCenter({ navigate }: { navigate: (to: string) => void }) {
 
   useEffect(() => {
     let active = true
-    fetchNotifications(1, 1, true).then((page) => { if (active) setUnreadCount(page.total) }).catch(() => undefined)
-    return () => { active = false }
+    // Refresh the unread count when the tab regains focus and every minute, so new replies show without a reload.
+    const refresh = () => { fetchNotifications(1, 1, true).then((page) => { if (active) setUnreadCount(page.total) }).catch(() => undefined) }
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    refresh()
+    const timer = window.setInterval(refreshWhenVisible, UNREAD_REFRESH_MS)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
   }, [])
 
   useEffect(() => {
@@ -310,6 +324,7 @@ function CourseScreen({ courseId }: { courseId: number }) {
           <h1>{course.title}</h1>
           <p className={styles.courseDetailSummary}>{course.summary}</p>
           <p className={styles.courseFacts}>{moduleCount} {moduleCount === 1 ? 'module' : 'modules'} <i /> {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} <i /> Instructor: {course.instructor_name}</p>
+          <div className={styles.contentReport}><ContentReportAction targetType="course" targetId={course.id} targetLabel="course" /></div>
         </section>
         <div className={styles.courseTabs} role="tablist" aria-label="Course information">
           {tabItems.map((tab) => <button key={tab.id} id={`course-tab-${tab.id}`} type="button" role="tab" tabIndex={activeTab === tab.id ? 0 : -1} aria-selected={activeTab === tab.id} aria-controls={`course-panel-${tab.id}`} className={activeTab === tab.id ? styles.courseTabActive : ''} onClick={() => setActiveTab(tab.id)} onKeyDown={handleTabKeyDown}>{tab.label}</button>)}
@@ -520,6 +535,7 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
         {lesson ? <>
           <p className={styles.eyebrow}>LESSON {String(lesson.position).padStart(2, '0')} · {currentChapter?.title}</p>
           <h1>{lesson.title}</h1>
+          <div className={styles.contentReport}><ContentReportAction targetType="lesson" targetId={lesson.id} targetLabel="lesson" /></div>
           <p className={styles.lessonLead}>{lesson.summary}</p>
           {lesson.materials.map((material) => <section className={styles.material} key={material.id}>
             <h2>{material.title}</h2>
