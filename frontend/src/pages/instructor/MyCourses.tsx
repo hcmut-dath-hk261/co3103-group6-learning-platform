@@ -17,19 +17,32 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
 
   useEffect(() => {
     courseService.getMyCourses()
-      .then(setCourses)
+      .then((res: any) => {
+        const list = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.courses)
+          ? res.courses
+          : Array.isArray(res?.items)
+          ? res.items
+          : Array.isArray(res?.data)
+          ? res.data
+          : [];
+        setCourses(list);
+      })
       .catch((cause) => setError(errorMessage(cause, 'Could not load your courses.')));
   }, []);
 
-  const publishedCount = courses.filter(c => c.status === 'published').length;
-  const draftCount = courses.filter(c => c.status === 'draft').length;
+  const courseList = Array.isArray(courses) ? courses : [];
 
-  const filteredCourses = courses.filter(course => {
+  const publishedCount = courseList.filter(c => c.status === 'published').length;
+  const draftCount = courseList.filter(c => c.status === 'draft').length;
+
+  const filteredCourses = courseList.filter(course => {
     const matchesTab =
       activeTab === 'all' ||
       (activeTab === 'published' && course.status === 'published') ||
       (activeTab === 'draft' && course.status === 'draft');
-    const matchesSearch = course.title.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch = (course.title || '').toLowerCase().includes(searchTerm.toLowerCase());
     return matchesTab && matchesSearch;
   });
 
@@ -46,7 +59,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
           type="button"
           onClick={onCreateCourse}
           className={styles.btnPrimary}
-          aria-label="Tạo khóa học mới"
+          aria-label="Create new course"
         >
           + Create New Course
         </button>
@@ -60,7 +73,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
             onClick={() => setActiveTab('all')}
             className={`${styles.tabBtn} ${activeTab === 'all' ? styles.tabBtnActive : ''}`}
           >
-            All courses ({courses.length})
+            All courses ({courseList.length})
           </button>
           <button
             type="button"
@@ -106,7 +119,6 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
           {filteredCourses.map((c) => (
             <div key={c.id} className={styles.courseCard}>
               <div>
-                {/* Cover Placeholder theo đúng Figma */}
                 <div className={styles.courseCover}>
                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" strokeWidth="1.5">
                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
@@ -144,7 +156,7 @@ export const MyCourses: React.FC<MyCoursesProps> = ({ onCreateCourse, onEditCour
 
       {/* Footer Info */}
       <div className={styles.footerText}>
-        {courses.length} courses · Last updated {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+        {courseList.length} courses · Last updated {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
       </div>
     </div>
   );

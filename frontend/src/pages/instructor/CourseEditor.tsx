@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { FormInput, Modal } from '../../components';
 import type { CourseDetailOut, LessonOut } from '../../types/course';
-import { courseService } from '../../services/courseService';
+import { courseService, type AssessmentOut, type FileMaterial } from '../../services/courseService';
 import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
+import { FileMaterialUploader } from './FileMaterialUploader';
+import { SubmissionGrading } from './SubmissionGrading';
 
 interface CourseEditorProps {
   courseId: number;
@@ -15,12 +17,18 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const [course, setCourse] = useState<CourseDetailOut | null>(null);
   const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
   const [selectedLessonId, setSelectedLessonId] = useState<number | null>(null);
-
   // Lesson right-panel editing state
   const [lessonTitle, setLessonTitle] = useState('');
   const [materialBody, setMaterialBody] = useState('');
   const [materialType, setMaterialType] = useState<'text' | 'video'>('video');
   const [materialUrl, setMaterialUrl] = useState('');
+  const [existingFileMaterial, setExistingFileMaterial] = useState<FileMaterial | null>(null);
+
+  // Grading sub-view state (#55)
+  const [showGradingView, setShowGradingView] = useState(false);
+  const [assignments, setAssignments] = useState<AssessmentOut[]>([]);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<number | null>(null);
+  const [loadingAssignments, setLoadingAssignments] = useState(false);
 
   // Modals
   const [showChapterModal, setShowChapterModal] = useState(false);
@@ -32,12 +40,12 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
   useEffect(() => {
     loadCourse();
   }, [courseId]);
 
-  // Tải lại khoá sau mỗi thao tác; chỉ chọn bài đầu tiên khi chưa chọn bài nào.
   const loadCourse = async () => {
     try {
       const data = await courseService.getCourseDetail(courseId);
@@ -54,26 +62,54 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
     }
   };
 
-  // Danh sách bài trong CourseDetailOut không kèm học liệu, nên đọc chi tiết bài để điền form.
   const selectLesson = async (lesson: LessonOut) => {
     setSelectedLessonId(lesson.id);
     setLessonTitle(lesson.title);
     setMaterialBody('');
     setMaterialUrl('');
+    setExistingFileMaterial(null);
+    setSuccessMessage('');
     try {
       const detail = await courseService.getLesson(lesson.id);
       const text = detail.materials.find((m) => m.kind === 'text');
       const video = detail.materials.find((m) => m.kind === 'video');
+      const file = detail.materials.find((m) => (m.kind as string)  === 'file');
       setMaterialBody(text?.body || '');
       setMaterialUrl(video?.url || '');
-      setMaterialType(text && !video ? 'text' : 'video');
+      if (file) {
+        setExistingFileMaterial({
+          id: file.id,
+          lesson_id: lesson.id,
+          title: file.title,
+          file_url: file.url ?? undefined,
+          kind: 'file',
+        });
+      }
+      setMaterialType(video ? 'video' : file || text ? 'text' : 'video');
     } catch (cause) {
       setError(errorMessage(cause, 'Could not load this lesson.'));
     }
   };
 
+  const handleOpenGrading = async () => {
+    setError('');
+    setShowGradingView(true);
+    setLoadingAssignments(true);
+    try {
+      const list = await courseService.getCourseAssessments(courseId);
+      const assignmentList = list.filter((a) => a.kind === 'assignment');
+      setAssignments(assignmentList);
+      setSelectedAssignmentId(assignmentList.length > 0 ? assignmentList[0].id : null);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not load course assignments.'));
+    } finally {
+      setLoadingAssignments(false);
+    }
+  };
+
   const run = async (action: () => Promise<unknown>) => {
     setError('');
+    setSuccessMessage('');
     try {
       await action();
       return true;
@@ -90,11 +126,16 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
       return;
     }
     const saved = await run(() =>
-      courseService.saveLesson(selectedLessonId, lessonTitle, materialBody, materialType === 'video' ? materialUrl : ''),
+      courseService.saveLesson(
+        selectedLessonId,
+        lessonTitle,
+        materialBody,
+        materialType === 'video' ? materialUrl : ''
+      )
     );
     if (!saved) return;
     await loadCourse();
-    alert('Đã lưu bài học thành công!');
+    setSuccessMessage('Lesson saved successfully.');
   };
 
   const handlePublishClick = () => {
@@ -105,7 +146,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const confirmPublish = async () => {
     const res = await courseService.publishCourse(courseId);
     if (!res.success) {
-      setPublishError(res.error || 'Không thể xuất bản khóa học rỗng.');
+      setPublishError(res.error || 'Cannot publish an empty course.');
     } else {
       setShowPublishModal(false);
       loadCourse();
@@ -137,7 +178,67 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
     return (
       <div className={styles.container}>
         {error && <div className={styles.alertError} role="alert">{error}</div>}
-        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Đang tải nội dung khóa học...</p>
+        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Loading course content...</p>
+      </div>
+    );
+  }
+
+  // Sub-view chấm bài nộp file cho Giảng viên (#55)
+  if (showGradingView) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.editorHeader}>
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowGradingView(false)}
+              className={styles.backLink}
+            >
+              ← Back to Course Editor / {course.title}
+            </button>
+            <h1 className={styles.title} style={{ marginTop: 6 }}>
+              Assignment Submissions
+            </h1>
+          </div>
+        </div>
+
+        {error && (
+          <div className={styles.alertError} role="alert">
+            {error}
+          </div>
+        )}
+
+        {loadingAssignments ? (
+          <p style={{ color: '#64748b' }}>Loading assignments...</p>
+        ) : assignments.length === 0 ? (
+          <div style={{ background: '#fff', padding: 24, borderRadius: 8, border: '1px solid #e2e8f0', color: '#64748b' }}>
+            No assignments found in this course yet.
+          </div>
+        ) : (
+          <div>
+            {assignments.length > 1 && (
+              <div style={{ marginBottom: 16 }}>
+                <label htmlFor="assignment-select" style={{ marginRight: 10, fontWeight: 500 }}>
+                  Select Assignment:
+                </label>
+                <select
+                  id="assignment-select"
+                  value={selectedAssignmentId ?? ''}
+                  onChange={(e) => setSelectedAssignmentId(Number(e.target.value))}
+                  style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4 }}
+                >
+                  {assignments.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {selectedAssignmentId && <SubmissionGrading assessmentId={selectedAssignmentId} />}
+          </div>
+        )}
       </div>
     );
   }
@@ -157,11 +258,19 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
             </span>
           </div>
           <p className={styles.editorMeta}>
-            0 students · {course.chapters.length} chapters
+            {course.chapters.length} chapters
           </p>
         </div>
 
         <div className={styles.actionGroup}>
+          <button
+            type="button"
+            onClick={handleOpenGrading}
+            className={styles.btnOutline}
+          >
+            📋 Grade Submissions
+          </button>
+
           <button
             type="button"
             onClick={() => onOpenQuiz(courseId)}
@@ -196,9 +305,25 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         </div>
       )}
 
+      {successMessage && (
+        <div
+          role="status"
+          style={{
+            background: '#dcfce7',
+            border: '1px solid #22c55e',
+            color: '#15803d',
+            padding: '10px 14px',
+            borderRadius: 6,
+            marginBottom: 16,
+          }}
+        >
+          ✓ {successMessage}
+        </div>
+      )}
+
       {/* 2-Column Main Workspace */}
       <div className={styles.editorLayout}>
-        {/* Cột trái: Course outline */}
+        {/* Left: Course outline */}
         <div className={styles.outlineCard}>
           <div className={styles.outlineHeader}>
             <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: '#09090b', margin: 0 }}>
@@ -211,29 +336,33 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
 
           <div className={styles.outlineBody}>
             {course.chapters.length === 0 ? (
-              <p className={styles.emptyText}>Chưa có chương nào. Bấm + Add Chapter.</p>
+              <p className={styles.emptyText}>No chapters yet. Click + Add Chapter.</p>
             ) : (
               course.chapters.map((chap, cIdx) => (
                 <div key={chap.id} style={{ marginBottom: '8px' }}>
-                  <div
+                  <button
+                    type="button"
                     onClick={() => setSelectedChapterId(chap.id)}
                     className={`${styles.chapterHeader} ${selectedChapterId === chap.id ? styles.chapterHeaderActive : ''}`}
+                    style={{ width: '100%', textAlign: 'left', border: 'none', background: 'transparent' }}
                   >
                     <span>▾ Chapter {cIdx + 1} - {chap.title}</span>
-                  </div>
+                  </button>
 
                   <div className={styles.lessonList}>
                     {chap.lessons.map((ls) => (
-                      <div
+                      <button
                         key={ls.id}
+                        type="button"
                         onClick={() => {
                           setSelectedChapterId(chap.id);
                           selectLesson(ls);
                         }}
                         className={`${styles.lessonItem} ${selectedLessonId === ls.id ? styles.lessonItemActive : ''}`}
+                        style={{ width: '100%', textAlign: 'left', border: 'none', background: 'transparent' }}
                       >
                         • {ls.title}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -262,7 +391,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
           </div>
         </div>
 
-        {/* Cột phải: Edit lesson */}
+        {/* Right: Edit lesson */}
         <div className={styles.editLessonCard}>
           <h2 className={styles.sectionTitle}>Edit lesson</h2>
 
@@ -283,7 +412,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
                 type="textarea"
                 value={materialBody}
                 onChange={(e) => setMaterialBody(e.target.value)}
-                placeholder="In this lesson, you will explore the role of UX..."
+                placeholder="In this lesson, you will explore..."
               />
 
               <FormInput
@@ -291,10 +420,10 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
                 name="mat_type"
                 type="select"
                 value={materialType}
-                onChange={(e) => setMaterialType(e.target.value as any)}
+                onChange={(e) => setMaterialType(e.target.value as 'text' | 'video')}
                 options={[
                   { value: 'video', label: 'Video' },
-                  { value: 'text', label: 'PDF / Text Document' },
+                  { value: 'text', label: 'PDF / File / Text Document' },
                 ]}
               />
 
@@ -308,10 +437,26 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
                   placeholder="https://youtube.com/..."
                 />
               ) : (
-                <div className={styles.uploadBox}>
-                  <span style={{ fontSize: '28px', display: 'block', marginBottom: '8px' }}>📄</span>
-                  <span style={{ fontSize: '0.875rem' }}>Drop a file here or browse files</span>
-                </div>
+                <FileMaterialUploader
+                
+                  key={`${selectedLessonId}-${existingFileMaterial?.id ?? 'new'}`}
+                  lessonId={selectedLessonId}
+                  existingMaterial={existingFileMaterial}
+                  onUploadSuccess={async () => {
+                    if (!selectedLessonId) return;
+                    const detail = await courseService.getLesson(selectedLessonId)
+                    const file = detail.materials.find((m) => (m.kind as string) === 'file');
+                    if (file) {
+                      setExistingFileMaterial({
+                        id: file.id,
+                        lesson_id: selectedLessonId,
+                        title: file.title,
+                        file_url: file.url ?? undefined,
+                        kind: 'file',
+                      });
+                    }
+                  }}
+                />
               )}
 
               <div className={styles.saveRow}>
