@@ -57,6 +57,10 @@ describe('Admin and Instructor Workspace', () => {
     const suspendBtn = screen.getByRole('button', { name: /suspend/i });
     fireEvent.click(suspendBtn);
 
+    // Suspending is destructive, so nothing is sent until the admin confirms in the dialog.
+    expect(api.request).not.toHaveBeenCalledWith('/api/admin/users/42', expect.objectContaining({ method: 'PATCH' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend account' }));
+
     await waitFor(() => {
       expect(api.request).toHaveBeenCalledWith(
         '/api/admin/users/42',

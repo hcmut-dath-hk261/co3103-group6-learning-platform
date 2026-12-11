@@ -905,10 +905,29 @@ def test_list_my_courses_filters_and_forbids_learner(client, db_session):
     assert forbidden.status_code == 403
     assert forbidden.json()["error"]["code"] == "forbidden_role"
 
+    # Học viên đang học được đếm, người đã rời khoá thì không
+    now = datetime(2026, 11, 1, tzinfo=UTC)
+    db_session.add_all(
+        [
+            Enrolment(
+                user_id=learner.id,
+                course_id=c_live.id,
+                status=EnrolmentStatus.ACTIVE,
+                enrolled_at=now,
+            ),
+            Enrolment(
+                user_id=t2.id, course_id=c_live.id, status=EnrolmentStatus.LEFT, enrolled_at=now
+            ),
+        ]
+    )
+    db_session.commit()
+
     # Giảng viên chỉ thấy khoá của chính mình (cả draft lẫn published)
     all_mine = client.get("/api/me/courses", headers=_bearer(t1))
     assert all_mine.status_code == 200
     assert {item["id"] for item in all_mine.json()["items"]} == {c_draft.id, c_live.id}
+    counts = {item["id"]: item["learner_count"] for item in all_mine.json()["items"]}
+    assert counts == {c_draft.id: 0, c_live.id: 1}
 
     # Lọc theo status và level và q
     drafts = client.get("/api/me/courses?status=draft", headers=_bearer(t1))

@@ -82,6 +82,12 @@ class CourseOut(BaseModel):
     topics: list[CourseTopicOut]
 
 
+class MyCourseOut(CourseOut):
+    """Thẻ khoá học trong trang của giảng viên: thêm số học viên đang học hoặc đã hoàn thành."""
+
+    learner_count: int
+
+
 class CourseSummaryOut(BaseModel):
     """Một khoá học xuất hiện như khoá nên học trước, kèm chủ đề tiên quyết mà nó dạy."""
 

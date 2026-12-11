@@ -6,12 +6,12 @@
   display: block;
   font-size: 14px;
   font-weight: 500;
-  color: #374151;
+  color: var(--ink);
   margin-bottom: 4px;
 }
 
 .required {
-  color: #dc2626;
+  color: var(--danger);
 }
 
 .input,
@@ -19,11 +19,11 @@
 .select {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-s);
   font-size: 14px;
-  color: #1f2937;
-  background: #ffffff;
+  color: var(--ink);
+  background: var(--sheet);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -31,14 +31,14 @@
 .textarea:focus,
 .select:focus {
   outline: none;
-  border-color: #2563eb;
+  border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
 .input.error,
 .textarea.error,
 .select.error {
-  border-color: #dc2626;
+  border-color: var(--danger);
 }
 .input.error:focus,
 .textarea.error:focus,
@@ -55,12 +55,12 @@
   display: block;
   margin-top: 4px;
   font-size: 12px;
-  color: #dc2626;
+  color: var(--danger);
 }
 
 .helperText {
   display: block;
   margin-top: 4px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--ink-faint);
 }

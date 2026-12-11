@@ -47,6 +47,7 @@ from app.schemas.assessment import (
     AttemptAnswerOut,
     AttemptDetailOut,
     AttemptGradeIn,
+    AttemptListOut,
     AttemptListParams,
     AttemptOut,
     AttemptUpdate,
@@ -572,7 +573,7 @@ def delete_question(question_id: int, user: Authors, session: DbSession) -> None
 # ---------- Làm bài ----------
 
 
-@router.get("/assessments/{assessment_id}/attempts", response_model=Page[AttemptOut])
+@router.get("/assessments/{assessment_id}/attempts", response_model=Page[AttemptListOut])
 def list_attempts(
     assessment_id: int,
     user: CurrentUser,
@@ -589,7 +590,21 @@ def list_attempts(
         if not _is_enrolled(session, user, course):
             raise ApiError(status.HTTP_403_FORBIDDEN, "not_enrolled", "Not enrolled in course")
         stmt = stmt.where(Attempt.user_id == user.id)
-    return paginate(session, stmt, params)
+    page = paginate(session, stmt, params)
+    user_ids = {attempt.user_id for attempt in page["items"]}
+    names = (
+        dict(session.execute(select(User.id, User.full_name).where(User.id.in_(user_ids))).all())
+        if user_ids
+        else {}
+    )
+    page["items"] = [
+        AttemptListOut(
+            **AttemptOut.model_validate(attempt).model_dump(),
+            learner_name=names.get(attempt.user_id),
+        )
+        for attempt in page["items"]
+    ]
+    return page
 
 
 @router.get("/me/attempts", response_model=Page[MyAttemptOut])

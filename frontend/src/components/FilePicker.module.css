@@ -1,0 +1,8 @@
+.picker { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 6px 6px 6px; border-radius: var(--radius-m); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.picker:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-ring); }
+.input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-s); color: var(--ink); background: var(--sheet-sunk); font-size: .82rem; font-weight: 600; cursor: pointer; transition: background-color 150ms var(--ease-out); }
+.button:hover { background: var(--rule); }
+.disabled .button { cursor: not-allowed; opacity: .55; }
+.name { min-width: 0; overflow: hidden; color: var(--ink-faint); font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
+.chosen { color: var(--ink); }

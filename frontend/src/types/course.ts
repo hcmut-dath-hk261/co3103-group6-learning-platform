@@ -74,6 +74,11 @@ export interface CourseOut {
   topics: CourseTopicOut[];
 }
 
+/** A card on the instructor's own course list, with how many learners are active or finished. */
+export interface MyCourseOut extends CourseOut {
+  learner_count: number;
+}
+
 export interface CourseDetailOut extends CourseOut {
   chapters: ChapterOut[];
 }

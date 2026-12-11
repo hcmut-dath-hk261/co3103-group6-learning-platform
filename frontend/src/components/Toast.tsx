@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import styles from './Toast.module.css';
+import { Icon } from './Icon';
 
 export type ToastType = 'success' | 'error' | 'warning';
 
@@ -22,9 +23,9 @@ const Toast: React.FC<ToastProps> = ({
   }, [duration, onClose]);
 
   const icons = {
-    success: '✓',
-    error: '✕',
-    warning: '⚠',
+    success: <Icon name="check" />,
+    error: <Icon name="alert" />,
+    warning: <Icon name="alert" />,
   };
 
   return (

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useRouter } from '../../router';
 import { useAuth } from '../../auth';
 import { NotificationBell } from '../../components/NotificationBell';
 import { adminService, type AuditLog } from '../../services/adminService';
@@ -8,10 +7,12 @@ import { CourseReport } from '../instructor/CourseReport';
 import { ContentReports } from './ContentReports';
 import { AuditLogs } from './AuditLogs';
 import styles from './AdminWorkspace.module.css';
+import { formatDateTime, formatNumber } from '../../format'
+import { AppHeader } from '../../components/AppHeader'
+import { Notice } from '../../components/Notice';
 
 export function AdminWorkspace() {
-  const { navigate } = useRouter();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'users' | 'course-reports' | 'reports' | 'audit'
@@ -54,68 +55,9 @@ export function AdminWorkspace() {
     };
   }, [activeTab]);
 
-  const adminName = user?.full_name || 'Admin';
-  const avatarText =
-    adminName
-      .split(' ')
-      .map((w) => w[0])
-      .join('')
-      .substring(0, 2)
-      .toUpperCase() || 'AD';
-
-  const handleSignOut = async () => {
-    if (signOut) {
-      await signOut();
-    } else {
-      localStorage.removeItem('co3103.auth.session');
-    }
-    navigate('/login');
-  };
-
   return (
     <div className={styles.shell}>
-      <header className={styles.header}>
-        <button
-          type="button"
-          className={styles.brand}
-          onClick={() => setActiveTab('overview')}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-        >
-          <span className={styles.brandMark}>C</span>
-          <span>CO3103 · Group 6</span>
-        </button>
-
-        <nav className={styles.nav}>
-          <button
-            type="button"
-            className={activeTab === 'overview' ? styles.activeNav : ''}
-            onClick={() => setActiveTab('overview')}
-          >
-            Dashboard
-          </button>
-
-          <button
-            type="button"
-            className={activeTab !== 'overview' ? styles.activeNav : ''}
-            onClick={() => setActiveTab('users')}
-          >
-            Admin Workspace
-          </button>
-        </nav>
-
-        <div className={styles.profile}>
-          <NotificationBell />
-          <span className={styles.avatar}>{avatarText}</span>
-          <span className={styles.profileName}>{adminName}</span>
-          <button
-            type="button"
-            className={styles.signOut}
-            onClick={handleSignOut}
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
+      <AppHeader bell={<NotificationBell />} />
 
       <main className={styles.main}>
         <div className={styles.pageIntro}>
@@ -181,19 +123,7 @@ export function AdminWorkspace() {
         {activeTab === 'overview' && (
           <div>
             {overviewError && (
-              <div
-                role="alert"
-                style={{
-                  background: '#fee2e2',
-                  border: '1px solid #ef4444',
-                  color: '#b91c1c',
-                  padding: '10px 14px',
-                  borderRadius: 6,
-                  marginBottom: 16,
-                }}
-              >
-                ⚠️ {overviewError}
-              </div>
+              <Notice tone="error">{overviewError}</Notice>
             )}
 
             <div className={styles.statsOverviewGrid}>
@@ -201,7 +131,7 @@ export function AdminWorkspace() {
                 <span className={styles.statOverviewLabel}>Total users</span>
                 <span className={styles.statOverviewNumber}>
                   {overviewStats.usersTotal !== null
-                    ? overviewStats.usersTotal.toLocaleString()
+                    ? formatNumber(overviewStats.usersTotal)
                     : '—'}
                 </span>
                 <span className={styles.statOverviewHint}>Registered platform accounts</span>
@@ -210,7 +140,7 @@ export function AdminWorkspace() {
                 <span className={styles.statOverviewLabel}>Platform courses</span>
                 <span className={styles.statOverviewNumber}>
                   {overviewStats.coursesTotal !== null
-                    ? overviewStats.coursesTotal.toLocaleString()
+                    ? formatNumber(overviewStats.coursesTotal)
                     : '—'}
                 </span>
                 <span className={styles.statOverviewHint}>Total courses on the platform</span>
@@ -219,7 +149,7 @@ export function AdminWorkspace() {
                 <span className={styles.statOverviewLabel}>Pending reviews</span>
                 <span className={styles.statOverviewNumber}>
                   {overviewStats.openReportsTotal !== null
-                    ? overviewStats.openReportsTotal.toLocaleString()
+                    ? formatNumber(overviewStats.openReportsTotal)
                     : '—'}
                 </span>
                 <span className={styles.statOverviewHint}>Open content reports awaiting review</span>
@@ -238,7 +168,7 @@ export function AdminWorkspace() {
                 <tbody>
                   {overviewStats.recentLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={3} style={{ color: '#64748b', fontStyle: 'italic' }}>
+                      <td colSpan={3} style={{ color: 'var(--ink-faint)', fontStyle: 'italic' }}>
                         {overviewStats.usersTotal === null && !overviewError
                           ? 'Loading recent activity...'
                           : 'No recent activity recorded yet.'}
@@ -253,7 +183,7 @@ export function AdminWorkspace() {
                           {log.target_id}
                         </td>
                         <td>
-                          {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
+                          {log.created_at ? formatDateTime(log.created_at) : '—'}
                         </td>
                       </tr>
                     ))
@@ -264,7 +194,7 @@ export function AdminWorkspace() {
           </div>
         )}
 
-        {activeTab === 'users' && <UserManagement />}
+        {activeTab === 'users' && <UserManagement currentUserId={user?.id} />}
         {activeTab === 'course-reports' && <CourseReport />}
         {activeTab === 'reports' && <ContentReports />}
         {activeTab === 'audit' && <AuditLogs />}

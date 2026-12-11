@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { adminService, type AdminCourseReportItem } from '../../services/adminService';
+import { Notice } from '../../components/Notice';
 
 export function CourseReport() {
   const [courses, setCourses] = useState<AdminCourseReportItem[]>([]);
@@ -33,29 +34,17 @@ export function CourseReport() {
     totalEnrolled > 0 ? ((totalCompleted / totalEnrolled) * 100).toFixed(1) : '0.0';
 
   return (
-    <div style={{ background: '#fff', padding: 24, borderRadius: 8, border: '1px solid #e2e8f0' }}>
+    <div style={{ background: 'var(--sheet)', padding: 24, borderRadius: 8, border: '1px solid var(--rule)' }}>
       <h3 style={{ marginTop: 0, marginBottom: 16 }}>Course Performance Reports</h3>
 
       {errorMessage && (
-        <div
-          role="alert"
-          style={{
-            background: '#fee2e2',
-            border: '1px solid #ef4444',
-            color: '#b91c1c',
-            padding: '10px 14px',
-            borderRadius: 6,
-            marginBottom: 16,
-          }}
-        >
-          ⚠️ {errorMessage}
-        </div>
+        <Notice tone="error">{errorMessage}</Notice>
       )}
 
       {loading ? (
-        <p style={{ color: '#64748b' }}>Loading course reports...</p>
+        <p style={{ color: 'var(--ink-faint)' }}>Loading course reports...</p>
       ) : courses.length === 0 && !errorMessage ? (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No course report data available.</p>
+        <p style={{ color: 'var(--ink-faint)', fontStyle: 'italic' }}>No course report data available.</p>
       ) : courses.length > 0 ? (
         <>
           {/* Thẻ tổng quan */}
@@ -67,21 +56,21 @@ export function CourseReport() {
               marginBottom: 24,
             }}
           >
-            <div style={{ padding: 16, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Total Enrollments</span>
-              <h2 style={{ margin: '6px 0 0', color: '#2563eb', fontSize: '26px' }}>
+            <div style={{ padding: 16, background: 'var(--sheet-tint)', borderRadius: 8, border: '1px solid var(--rule)' }}>
+              <span style={{ fontSize: '0.85rem', color: 'var(--ink-faint)' }}>Total Enrollments</span>
+              <h2 style={{ margin: '6px 0 0', color: 'var(--accent)', fontSize: '26px' }}>
                 {totalEnrolled}
               </h2>
             </div>
-            <div style={{ padding: 16, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Total Completions</span>
-              <h2 style={{ margin: '6px 0 0', color: '#16a34a', fontSize: '26px' }}>
+            <div style={{ padding: 16, background: 'var(--sheet-tint)', borderRadius: 8, border: '1px solid var(--rule)' }}>
+              <span style={{ fontSize: '0.85rem', color: 'var(--ink-faint)' }}>Total Completions</span>
+              <h2 style={{ margin: '6px 0 0', color: 'var(--ok-deep)', fontSize: '26px' }}>
                 {totalCompleted}
               </h2>
             </div>
-            <div style={{ padding: 16, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-              <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Avg Completion Rate</span>
-              <h2 style={{ margin: '6px 0 0', color: '#d97706', fontSize: '26px' }}>
+            <div style={{ padding: 16, background: 'var(--sheet-tint)', borderRadius: 8, border: '1px solid var(--rule)' }}>
+              <span style={{ fontSize: '0.85rem', color: 'var(--ink-faint)' }}>Avg Completion Rate</span>
+              <h2 style={{ margin: '6px 0 0', color: 'var(--warn)', fontSize: '26px' }}>
                 {overallCompletion}%
               </h2>
             </div>
@@ -92,9 +81,9 @@ export function CourseReport() {
             <thead>
               <tr
                 style={{
-                  background: '#f8fafc',
-                  borderBottom: '2px solid #e2e8f0',
-                  color: '#475569',
+                  background: 'var(--sheet-tint)',
+                  borderBottom: '2px solid var(--rule)',
+                  color: 'var(--ink-soft)',
                   fontSize: '0.875rem',
                 }}
               >
@@ -107,7 +96,7 @@ export function CourseReport() {
             </thead>
             <tbody>
               {courses.map((course, idx) => (
-                <tr key={course.course_id || course.id || idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                <tr key={course.course_id || course.id || idx} style={{ borderBottom: '1px solid var(--sheet-sunk)' }}>
                   <td style={{ padding: '12px', fontWeight: 500 }}>{course.title}</td>
                   <td style={{ padding: '12px', textAlign: 'right' }}>{course.enrolled_count}</td>
                   <td style={{ padding: '12px', textAlign: 'right' }}>{course.completed_count}</td>

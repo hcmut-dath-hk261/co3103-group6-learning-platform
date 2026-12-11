@@ -1,8 +1,18 @@
 import { errorMessage, request } from '../api';
-import type { CourseDetailOut, CourseOut, TopicOut, CourseCreate, LessonDetailOut, MaterialOut } from '../types/course';
+import type { CourseDetailOut, MyCourseOut, TopicOut, CourseCreate, LessonDetailOut, MaterialOut } from '../types/course';
 import type { QuizOut, QuizQuestion } from '../types/assessment';
 
 type Page<T> = { items: T[]; total: number; page: number; page_size: number };
+
+/** What an instructor fills in to set a file assignment; the API adds kind = assignment. */
+export type AssignmentCreate = {
+  title: string;
+  instructions: string;
+  chapter_id: number | null;
+  due_at: string | null;
+  max_attempts: number | null;
+  is_published: boolean;
+};
 
 export type AssessmentOut = {
   id: number;
@@ -99,8 +109,8 @@ async function upsertMaterial(
 export const courseService = {
   getTopics: (): Promise<TopicOut[]> => request<TopicOut[]>('/api/topics'),
 
-  getMyCourses: async (): Promise<CourseOut[]> =>
-    (await request<Page<CourseOut>>('/api/me/courses?page_size=100')).items,
+  getMyCourses: async (): Promise<MyCourseOut[]> =>
+    (await request<Page<MyCourseOut>>('/api/me/courses?page_size=100')).items,
 
   getCourseDetail: (id: number): Promise<CourseDetailOut> => request<CourseDetailOut>(`/api/courses/${id}`),
 
@@ -197,6 +207,9 @@ export const courseService = {
   },
   getCourseAssessments: (courseId: number): Promise<AssessmentOut[]> =>
     request<AssessmentOut[]>(`/api/courses/${courseId}/assessments`),
+
+  createAssignment: (courseId: number, data: AssignmentCreate): Promise<AssessmentOut> =>
+    request<AssessmentOut>(`/api/courses/${courseId}/assessments`, json('POST', { kind: 'assignment', ...data })),
 
   // 1. Lấy danh sách bài nộp (Attempts) của bài kiểm tra (#55)
   getAssessmentAttempts: async (assessmentId: number | string): Promise<AttemptOut[]> => {

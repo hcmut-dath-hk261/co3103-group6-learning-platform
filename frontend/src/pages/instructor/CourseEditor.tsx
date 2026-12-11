@@ -6,6 +6,10 @@ import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
 import { FileMaterialUploader } from './FileMaterialUploader';
 import { SubmissionGrading } from './SubmissionGrading';
+import { Icon } from '../../components/Icon'
+import { Notice } from '../../components/Notice';
+import Button from '../../components/Button';
+import { NewAssignmentForm } from './NewAssignmentForm';
 
 interface CourseEditorProps {
   courseId: number;
@@ -28,6 +32,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
   const [showGradingView, setShowGradingView] = useState(false);
   const [assignments, setAssignments] = useState<AssessmentOut[]>([]);
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<number | null>(null);
+  const [creatingAssignment, setCreatingAssignment] = useState(false);
   const [loadingAssignments, setLoadingAssignments] = useState(false);
 
   // Modals
@@ -178,7 +183,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
     return (
       <div className={styles.container}>
         {error && <div className={styles.alertError} role="alert">{error}</div>}
-        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Loading course content...</p>
+        <p style={{ color: 'var(--ink-faint)', fontSize: '0.875rem' }}>Loading course content...</p>
       </div>
     );
   }
@@ -194,13 +199,29 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
               onClick={() => setShowGradingView(false)}
               className={styles.backLink}
             >
-              ← Back to Course Editor / {course.title}
+              ← {course.title}
             </button>
             <h1 className={styles.title} style={{ marginTop: 6 }}>
-              Assignment Submissions
+              Assignments
             </h1>
           </div>
+          {!creatingAssignment && (
+            <Button onClick={() => setCreatingAssignment(true)}>New assignment</Button>
+          )}
         </div>
+
+        {creatingAssignment && (
+          <NewAssignmentForm
+            courseId={courseId}
+            chapters={course.chapters}
+            onCancel={() => setCreatingAssignment(false)}
+            onCreated={(created) => {
+              setCreatingAssignment(false);
+              setAssignments((list) => [...list, created]);
+              setSelectedAssignmentId(created.id);
+            }}
+          />
+        )}
 
         {error && (
           <div className={styles.alertError} role="alert">
@@ -209,23 +230,26 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         )}
 
         {loadingAssignments ? (
-          <p style={{ color: '#64748b' }}>Loading assignments...</p>
+          <p style={{ color: 'var(--ink-faint)' }}>Loading assignments...</p>
         ) : assignments.length === 0 ? (
-          <div style={{ background: '#fff', padding: 24, borderRadius: 8, border: '1px solid #e2e8f0', color: '#64748b' }}>
-            No assignments found in this course yet.
-          </div>
+          !creatingAssignment && (
+            <div className={styles.emptyState}>
+              <p style={{ margin: 0, fontWeight: 600, color: 'var(--ink)' }}>No assignments yet</p>
+              <p style={{ margin: '6px 0 0' }}>Create one and learners can upload their work from the course page.</p>
+            </div>
+          )
         ) : (
           <div>
-            {assignments.length > 1 && (
+            {assignments.length > 0 && (
               <div style={{ marginBottom: 16 }}>
                 <label htmlFor="assignment-select" style={{ marginRight: 10, fontWeight: 500 }}>
-                  Select Assignment:
+                  Assignment
                 </label>
                 <select
                   id="assignment-select"
                   value={selectedAssignmentId ?? ''}
                   onChange={(e) => setSelectedAssignmentId(Number(e.target.value))}
-                  style={{ padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: 4 }}
+                  style={{ padding: '6px 12px', border: '1px solid var(--rule-strong)', borderRadius: 4 }}
                 >
                   {assignments.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -268,7 +292,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
             onClick={handleOpenGrading}
             className={styles.btnOutline}
           >
-            📋 Grade Submissions
+            <Icon name="grade" /> Assignments
           </button>
 
           <button
@@ -276,7 +300,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
             onClick={() => onOpenQuiz(courseId)}
             className={styles.btnOutline}
           >
-            📝 Quiz Editor
+            <Icon name="quiz" /> Quiz editor
           </button>
 
           {course.status === 'published' ? (
@@ -306,19 +330,7 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
       )}
 
       {successMessage && (
-        <div
-          role="status"
-          style={{
-            background: '#dcfce7',
-            border: '1px solid #22c55e',
-            color: '#15803d',
-            padding: '10px 14px',
-            borderRadius: 6,
-            marginBottom: 16,
-          }}
-        >
-          ✓ {successMessage}
-        </div>
+        <Notice tone="success">{successMessage}</Notice>
       )}
 
       {/* 2-Column Main Workspace */}
@@ -326,10 +338,10 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         {/* Left: Course outline */}
         <div className={styles.outlineCard}>
           <div className={styles.outlineHeader}>
-            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: '#09090b', margin: 0 }}>
+            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--ink)', margin: 0 }}>
               Course outline
             </h2>
-            <span style={{ fontSize: '0.75rem', color: '#71717a' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--ink-faint)' }}>
               {course.chapters.length} chapters
             </span>
           </div>
@@ -520,16 +532,14 @@ export const CourseEditor: React.FC<CourseEditorProps> = ({ courseId, onBack, on
         isOpen={showPublishModal}
         onClose={() => setShowPublishModal(false)}
         onConfirm={confirmPublish}
-        title="Publish Course Confirmation"
-        confirmText="Confirm Publish"
+        title="Publish this course?"
+        confirmText="Publish course"
       >
-        <p style={{ fontSize: '0.875rem', color: '#4b5563', marginBottom: '8px' }}>
-          Are you sure you want to publish this course? Once published, learners will be able to discover and enroll in it.
+        <p style={{ fontSize: '0.875rem', color: 'var(--ink-soft)', marginBottom: '8px' }}>
+          Learners will be able to find this course in the catalog and enroll in it.
         </p>
         {publishError && (
-          <div className={styles.alertError}>
-            ⚠️ {publishError}
-          </div>
+          <Notice tone="error" compact>{publishError}</Notice>
         )}
       </Modal>
     </div>

@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { FormInput } from '../../components';
 import type { QuizOut, QuizQuestion } from '../../types/assessment';
 import type { TopicOut } from '../../types/course';
 import { courseService } from '../../services/courseService';
 import { errorMessage } from '../../api';
 import styles from './InstructorWorkspace.module.css';
+import Toast from '../../components/Toast';
 
 interface QuizEditorProps {
   courseId: number;
@@ -16,6 +17,8 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
   const [topics, setTopics] = useState<TopicOut[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const hideSaved = useCallback(() => setSaved(false), []);
 
   useEffect(() => {
     Promise.all([
@@ -87,7 +90,7 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
     setSaving(true);
     try {
       setQuiz(await courseService.saveCourseQuiz(quiz));
-      alert('Quiz saved with its topics.');
+      setSaved(true);
     } catch (cause) {
       setError(errorMessage(cause, 'Could not save the quiz.'));
     } finally {
@@ -99,13 +102,14 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
     return (
       <div className={styles.container}>
         {error && <div className={styles.alertError} role="alert">{error}</div>}
-        <p style={{ color: '#71717a', fontSize: '0.875rem' }}>Loading the quiz editor…</p>
+        <p style={{ color: 'var(--ink-faint)', fontSize: '0.875rem' }}>Loading the quiz editor…</p>
       </div>
     );
   }
 
   return (
     <div className={styles.container} style={{ maxWidth: '960px' }}>
+      {saved && <Toast type="success" message="Quiz saved with its topics." onClose={hideSaved} />}
       {/* 1. Header */}
       <div className={styles.editorHeader}>
         <div>
@@ -155,16 +159,16 @@ export const QuizEditor: React.FC<QuizEditorProps> = ({ courseId, onBack }) => {
       {/* 3. Questions List */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: '#09090b', margin: 0 }}>
+          <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--ink)', margin: 0 }}>
             Questions ({quiz.questions.length})
           </h2>
-          <span style={{ fontSize: '0.75rem', color: '#ef4444' }}>* Required fields</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--danger)' }}>* Required fields</span>
         </div>
 
         {quiz.questions.map((q, idx) => (
           <div key={q.id} className={styles.questionCard}>
             <div className={styles.questionCardHeader}>
-              <span style={{ fontWeight: 600, fontSize: '0.875rem', color: '#09090b' }}>
+              <span style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--ink)' }}>
                 Question {idx + 1}
               </span>
               <button

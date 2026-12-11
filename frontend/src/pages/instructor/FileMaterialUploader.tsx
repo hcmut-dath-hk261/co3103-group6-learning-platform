@@ -1,5 +1,8 @@
 import { useState, useRef } from 'react';
 import { courseService, type FileMaterial } from '../../services/courseService';
+import { Icon } from '../../components/Icon'
+import { Notice } from '../../components/Notice';
+import { FilePicker } from '../../components/FilePicker';
 
 interface FileMaterialUploaderProps {
   lessonId: number | string;
@@ -64,32 +67,22 @@ export function FileMaterialUploader({
   };
 
   return (
-    <div style={{ background: '#f8fafc', padding: 16, borderRadius: 6, border: '1px solid #e2e8f0', marginTop: 12 }}>
-      <strong style={{ display: 'block', marginBottom: 10, color: '#1e293b' }}>
-        📎 File Material / Slide / PDF
+    <div style={{ background: 'var(--sheet-tint)', padding: 16, borderRadius: 6, border: '1px solid var(--rule)', marginTop: 12 }}>
+      <strong style={{ display: 'block', marginBottom: 10, color: 'var(--ink)' }}>
+        <Icon name="paperclip" /> File material (slides or PDF)
       </strong>
 
       {errorMessage && (
-        <div
-          role="alert"
-          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: 8, borderRadius: 4, marginBottom: 10, fontSize: '0.85rem' }}
-        >
-          ⚠️ {errorMessage}
-        </div>
+        <Notice tone="error" compact>{errorMessage}</Notice>
       )}
 
       {successMessage && (
-        <div
-          role="status"
-          style={{ background: '#dcfce7', border: '1px solid #22c55e', color: '#15803d', padding: 8, borderRadius: 4, marginBottom: 10, fontSize: '0.85rem' }}
-        >
-          ✓ {successMessage}
-        </div>
+        <Notice tone="success" compact>{successMessage}</Notice>
       )}
 
       {existingMaterial && (
-        <div style={{ marginBottom: 10, fontSize: '0.9rem', color: '#0369a1' }}>
-          📄 Current file: <strong>{existingMaterial.title}</strong>
+        <div style={{ marginBottom: 10, fontSize: '0.9rem', color: 'var(--accent-deep)' }}>
+          <Icon name="file" /> Current file: <strong>{existingMaterial.title}</strong>
         </div>
       )}
 
@@ -100,23 +93,17 @@ export function FileMaterialUploader({
           aria-label="File display title"
           value={fileTitle}
           onChange={(e) => setFileTitle(e.target.value)}
-          style={{ padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 4 }}
+          style={{ padding: '8px 10px', border: '1px solid var(--rule-strong)', borderRadius: 4 }}
         />
-        <input
-          ref={fileInputRef}
-          type="file"
-          aria-label="Select file to upload"
-          onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-          style={{ fontSize: '0.85rem' }}
-        />
+        <FilePicker ref={fileInputRef} ariaLabel="Select file to upload" onChange={setSelectedFile} fileName={selectedFile?.name ?? null} />
         <button
           type="button"
           onClick={handleUpload}
           disabled={loading}
           style={{
             alignSelf: 'flex-start',
-            background: '#2563eb',
-            color: '#fff',
+            background: 'var(--accent)',
+            color: 'var(--sheet)',
             border: 'none',
             padding: '8px 14px',
             borderRadius: 4,

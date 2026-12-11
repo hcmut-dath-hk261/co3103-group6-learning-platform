@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
 import { request } from '../../api';
+import Button from '../../components/Button'
+import Modal from '../../components/Modal'
+import { Notice } from '../../components/Notice';
 
 export type UserRole = 'learner' | 'instructor' | 'admin';
 export type UserStatus = 'active' | 'suspended';
@@ -14,7 +17,8 @@ export interface AdminUser {
   created_at?: string;
 }
 
-export function UserManagement() {
+/** currentUserId marks the signed-in admin's own row, which the backend will not let them change. */
+export function UserManagement({ currentUserId }: { currentUserId?: number } = {}) {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -53,6 +57,8 @@ export function UserManagement() {
     e.preventDefault();
     fetchUsers();
   };
+
+  const [pendingSuspend, setPendingSuspend] = useState<AdminUser | null>(null);
 
   const handleToggleSuspend = async (user: AdminUser) => {
     const isCurrentlySuspended = user.status === 'suspended';
@@ -93,27 +99,16 @@ export function UserManagement() {
   };
 
   return (
-    <div style={{ background: '#fff', borderRadius: 8, padding: 24, border: '1px solid #e2e8f0' }}>
-      <h3 style={{ marginTop: 0, marginBottom: 16 }}>User Management</h3>
+    <div style={{ background: 'var(--sheet)', borderRadius: 8, padding: 24, border: '1px solid var(--rule)' }}>
 
       {/* Thông báo lỗi inline */}
       {errorMessage && (
-        <div 
-          role="alert"
-          style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#b91c1c', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          ⚠️ {errorMessage}
-        </div>
+        <Notice tone="error">{errorMessage}</Notice>
       )}
 
       {/* Thông báo thành công inline (thay thế cho alert) */}
       {successMessage && (
-        <div 
-          role="status"
-          style={{ background: '#dcfce7', border: '1px solid #22c55e', color: '#15803d', padding: '10px 14px', borderRadius: 6, marginBottom: 16 }}
-        >
-          ✓ {successMessage}
-        </div>
+        <Notice tone="success">{successMessage}</Notice>
       )}
 
       {/* Bộ lọc và Tìm kiếm */}
@@ -124,11 +119,11 @@ export function UserManagement() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Search users"
-          style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 6, width: 280 }}
+          style={{ padding: '8px 12px', border: '1px solid var(--rule-strong)', borderRadius: 6, width: 280 }}
         />
         <button
           type="submit"
-          style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
+          style={{ background: 'var(--accent-deep)', color: 'var(--sheet)', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer', fontWeight: 500 }}
         >
           Search
         </button>
@@ -137,7 +132,7 @@ export function UserManagement() {
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
           aria-label="Filter by role"
-          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
+          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--rule-strong)', background: 'var(--sheet)' }}
         >
           <option value="">All Roles</option>
           <option value="learner">Learner</option>
@@ -149,7 +144,7 @@ export function UserManagement() {
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           aria-label="Filter by status"
-          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
+          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--rule-strong)', background: 'var(--sheet)' }}
         >
           <option value="">All Statuses</option>
           <option value="active">Active</option>
@@ -159,13 +154,13 @@ export function UserManagement() {
 
       {/* Danh sách người dùng */}
       {loading ? (
-        <p style={{ color: '#64748b' }}>Loading users...</p>
+        <p style={{ color: 'var(--ink-faint)' }}>Loading users...</p>
       ) : !users || users.length === 0 ? (
-        <p style={{ color: '#64748b', fontStyle: 'italic' }}>No matching users found.</p>
+        <p style={{ color: 'var(--ink-faint)', fontStyle: 'italic' }}>No matching users found.</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '0.875rem' }}>
+            <tr style={{ background: 'var(--sheet-tint)', borderBottom: '2px solid var(--rule)', color: 'var(--ink-soft)', fontSize: '0.875rem' }}>
               <th style={{ padding: '12px' }}>Name</th>
               <th style={{ padding: '12px' }}>Email</th>
               <th style={{ padding: '12px' }}>Role</th>
@@ -176,16 +171,19 @@ export function UserManagement() {
           <tbody>
             {users.map((u) => {
               const isSuspended = u.status === 'suspended';
+              const isSelf = u.id === currentUserId;
               return (
-                <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                <tr key={u.id} style={{ borderBottom: '1px solid var(--sheet-sunk)' }}>
                   <td style={{ padding: '12px', fontWeight: 500 }}>{u.full_name || u.name || 'Unnamed'}</td>
-                  <td style={{ padding: '12px', color: '#64748b' }}>{u.email}</td>
+                  <td style={{ padding: '12px', color: 'var(--ink-faint)' }}>{u.email}</td>
                   <td style={{ padding: '12px' }}>
                     <select
                       value={u.role}
+                      disabled={isSelf}
+                      title={isSelf ? 'You cannot change your own role' : undefined}
                       onChange={(e) => handleChangeRole(u.id, e.target.value as UserRole)}
                       aria-label={`Change role for ${u.email}`}
-                      style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                      style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--rule-strong)', fontSize: '0.85rem' }}
                     >
                       <option value="learner">learner</option>
                       <option value="instructor">instructor</option>
@@ -198,30 +196,21 @@ export function UserManagement() {
                       borderRadius: 4,
                       fontSize: '0.75rem',
                       fontWeight: 600,
-                      background: isSuspended ? '#fee2e2' : '#dcfce7',
-                      color: isSuspended ? '#b91c1c' : '#15803d',
+                      background: isSuspended ? 'var(--danger-wash)' : 'var(--ok-wash)',
+                      color: isSuspended ? 'var(--danger-deep)' : 'var(--ok-deep)',
                       textTransform: 'uppercase',
                     }}>
                       {u.status || 'ACTIVE'}
                     </span>
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSuspend(u)}
-                      style={{
-                        background: isSuspended ? '#10b981' : '#ef4444',
-                        color: '#fff',
-                        border: 'none',
-                        padding: '6px 12px',
-                        borderRadius: 4,
-                        cursor: 'pointer',
-                        fontSize: '0.85rem',
-                        fontWeight: 500,
-                      }}
-                    >
-                      {isSuspended ? 'Activate' : 'Suspend'}
-                    </button>
+                    {isSelf ? (
+                      <span style={{ color: 'var(--ink-faint)', fontSize: '0.8rem' }}>You</span>
+                    ) : isSuspended ? (
+                      <Button size="sm" variant="secondary" onClick={() => handleToggleSuspend(u)} ariaLabel={`Activate ${u.full_name}`}>Activate</Button>
+                    ) : (
+                      <Button size="sm" variant="dangerQuiet" onClick={() => setPendingSuspend(u)} ariaLabel={`Suspend ${u.full_name}`}>Suspend</Button>
+                    )}
                   </td>
                 </tr>
               );
@@ -229,6 +218,16 @@ export function UserManagement() {
           </tbody>
         </table>
       )}
+      <Modal
+        isOpen={pendingSuspend !== null}
+        onClose={() => setPendingSuspend(null)}
+        onConfirm={() => { if (pendingSuspend) void handleToggleSuspend(pendingSuspend); setPendingSuspend(null); }}
+        title="Suspend this account?"
+        confirmText="Suspend account"
+        variant="danger"
+      >
+        <p>{pendingSuspend?.full_name} ({pendingSuspend?.email}) will be signed out and cannot sign in until an administrator activates the account again. The action is recorded in the audit log.</p>
+      </Modal>
     </div>
   );
 }

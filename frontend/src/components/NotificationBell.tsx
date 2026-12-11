@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { notificationService, type NotificationItem } from '../services/notificationService';
 import { useRouter } from '../router';
+import { formatDate } from '../format'
+import { Icon } from './Icon'
 
 export function NotificationBell() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -80,18 +82,18 @@ export function NotificationBell() {
           borderRadius: '50%',
         }}
       >
-        🔔
+        <Icon name="bell" size={18} />
         {unreadCount > 0 && (
           <span
             style={{
               position: 'absolute',
               top: 0,
               right: 2,
-              background: '#ef4444',
-              color: '#fff',
+              background: 'var(--danger)',
+              color: 'var(--sheet)',
               fontSize: '0.7rem',
               fontWeight: 'bold',
-              borderRadius: '10px',
+              borderRadius: 'var(--radius-m)',
               padding: '2px 6px',
               minWidth: '16px',
               textAlign: 'center',
@@ -114,17 +116,17 @@ export function NotificationBell() {
             width: 340,
             maxHeight: 420,
             overflowY: 'auto',
-            background: '#ffffff',
+            background: 'var(--sheet)',
             boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
             borderRadius: 8,
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--rule)',
             zIndex: 1000,
           }}
         >
           <div
             style={{
               padding: '12px 16px',
-              borderBottom: '1px solid #f1f5f9',
+              borderBottom: '1px solid var(--sheet-sunk)',
               fontWeight: 'bold',
               display: 'flex',
               justifyContent: 'space-between',
@@ -133,16 +135,16 @@ export function NotificationBell() {
           >
             <span>Notifications</span>
             {unreadCount > 0 && (
-              <span style={{ fontSize: '0.8rem', color: '#2563eb', fontWeight: 'normal' }}>
+              <span style={{ fontSize: '0.8rem', color: 'var(--accent)', fontWeight: 'normal' }}>
                 {unreadCount} unread
               </span>
             )}
           </div>
 
           {loading ? (
-            <p style={{ padding: 16, margin: 0, color: '#64748b', fontSize: '0.9rem' }}>Loading...</p>
+            <p style={{ padding: 16, margin: 0, color: 'var(--ink-faint)', fontSize: '0.9rem' }}>Loading...</p>
           ) : !notifications || notifications.length === 0 ? (
-            <p style={{ padding: 16, margin: 0, color: '#64748b', fontSize: '0.9rem', fontStyle: 'italic' }}>
+            <p style={{ padding: 16, margin: 0, color: 'var(--ink-faint)', fontSize: '0.9rem', fontStyle: 'italic' }}>
               You have no notifications.
             </p>
           ) : (
@@ -158,8 +160,8 @@ export function NotificationBell() {
                     textAlign: 'left',
                     border: 'none',
                     padding: '12px 16px',
-                    borderBottom: '1px solid #f8fafc',
-                    background: isUnread ? '#f0f9ff' : '#ffffff',
+                    borderBottom: '1px solid var(--sheet-tint)',
+                    background: isUnread ? 'var(--sheet-tint)' : 'var(--sheet)',
                     cursor: 'pointer',
                     display: 'block',
                   }}
@@ -168,20 +170,20 @@ export function NotificationBell() {
                     <strong
                       style={{
                         fontSize: '0.8rem',
-                        color: isUnread ? '#0369a1' : '#64748b',
+                        color: isUnread ? 'var(--accent-deep)' : 'var(--ink-faint)',
                         textTransform: 'uppercase',
                       }}
                     >
                       {item.kind.replace(/_/g, ' ')}
                     </strong>
-                    <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                      {new Date(item.created_at).toLocaleDateString('en-US')}
+                    <span style={{ fontSize: '0.75rem', color: 'var(--ink-ghost)' }}>
+                      {formatDate(item.created_at)}
                     </span>
                   </div>
                   <div
                     style={{
                       fontSize: '0.85rem',
-                      color: isUnread ? '#0f172a' : '#475569',
+                      color: isUnread ? 'var(--ink)' : 'var(--ink-soft)',
                       fontWeight: isUnread ? 500 : 400,
                       lineHeight: 1.4,
                     }}
