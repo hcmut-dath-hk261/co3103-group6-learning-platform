@@ -5,7 +5,8 @@ Chạy trong thư mục backend:  uv run python -m app.seed
 
 Chạy lại bao nhiêu lần cũng không sinh bản trùng. Topic và mục tiêu khớp theo slug, tên lấy lại
 từ CSV. Tài khoản khớp theo email, khoá học khớp theo slug; đã có thì giữ nguyên, kể cả mật khẩu
-và nội dung khoá. Seed chỉ thêm và sửa, không xoá dòng nào.
+và nội dung khoá. Ngoại lệ duy nhất: tài khoản học viên thử chưa có mục tiêu học thì được gán
+TRIAL_LEARNER_GOAL. Seed chỉ thêm và sửa, không xoá dòng nào.
 """
 
 import csv
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -43,6 +44,10 @@ TRIAL_ACCOUNTS = (
     ("instructor@example.com", "Trial Instructor", Role.INSTRUCTOR, "seed_instructor_password"),
     ("admin@example.com", "Trial Admin", Role.ADMIN, "seed_admin_password"),
 )
+
+# Mục tiêu học của tài khoản học viên thử. Không có mục tiêu thì dashboard không gợi ý khoá nào
+# và không ghi baseline, nên người dùng thử sẽ không thấy phần nâng cao.
+TRIAL_LEARNER_GOAL = "python-basics"
 
 # Cùng ngưỡng với form đăng ký. Staging mở ra Internet nên tài khoản quản trị cũng phải theo.
 MIN_PASSWORD_LENGTH = 8
@@ -182,7 +187,7 @@ def _upsert_goals(
 
 
 def _insert_accounts(session: Session, passwords: dict[str, str]) -> list[str]:
-    """Trả về email của những tài khoản vừa tạo. Tài khoản đã có không bị đụng tới."""
+    """Trả về email của những tài khoản vừa tạo. Tài khoản đã có không bị đụng tới ở bước này."""
     stmt = insert(User).values(
         [
             {
@@ -197,6 +202,23 @@ def _insert_accounts(session: Session, passwords: dict[str, str]) -> list[str]:
     )
     stmt = stmt.on_conflict_do_nothing(index_elements=[User.email]).returning(User.email)
     return list(session.execute(stmt).scalars())
+
+
+def _set_trial_learner_goal(session: Session) -> None:
+    """Gán TRIAL_LEARNER_GOAL cho học viên thử nếu tài khoản chưa có mục tiêu.
+
+    Tài khoản tạo trước khi có mục tiêu học vẫn mang goal_id rỗng, và giao diện không có chỗ chọn
+    lại, nên seed bù vào. Mục tiêu đã có thì giữ nguyên. Bộ CSV không có mục tiêu này thì bỏ qua.
+    """
+    goal_id = session.scalar(select(Goal.id).where(Goal.slug == TRIAL_LEARNER_GOAL))
+    if goal_id is None:
+        return
+    learner_emails = [email for email, _, role, _ in TRIAL_ACCOUNTS if role == Role.LEARNER]
+    session.execute(
+        update(User)
+        .where(User.email.in_(learner_emails), User.goal_id.is_(None))
+        .values(goal_id=goal_id)
+    )
 
 
 def _topic_list(value: str) -> list[str]:
@@ -366,6 +388,7 @@ def seed(session: Session, seed_dir: Path = SEED_DIR) -> SeedReport:
     topic_ids = _upsert_topics(session, topic_rows)
     goals, goal_topics = _upsert_goals(session, _read_csv(seed_dir / "goals.csv"), topic_ids)
     created_accounts = _insert_accounts(session, passwords)
+    _set_trial_learner_goal(session)
     created_courses = _insert_courses(session, courses, topic_ids, topic_names)
     return SeedReport(
         len(topic_ids), goals, goal_topics, created_accounts, len(courses), created_courses
