@@ -416,8 +416,9 @@ function LessonScreen({ courseId, lessonId }: { courseId: number; lessonId: numb
     setCompletedQuizIds([])
     fetchAssessments(courseId).then((items) => {
       if (!active) return
-      const quizzes = items.filter((item) => item.is_published && item.kind === 'quiz')
-      setAssessments(quizzes)
+      const published = items.filter((item) => item.is_published)
+      const quizzes = published.filter((item) => item.kind === 'quiz')
+      setAssessments(published)
       void fetchCompletedQuizIds(courseId, quizzes.map((quiz) => quiz.id))
         .then((completedIds) => { if (active) setCompletedQuizIds(completedIds) })
         .catch(() => undefined)

@@ -96,6 +96,33 @@ test('lesson page offers a download for a file material', async () => {
   await waitFor(() => expect(download).toHaveBeenCalledWith(material))
 })
 
+test('lesson page lists published assignments next to quizzes', async () => {
+  vi.stubEnv('VITE_AUTH_API_MODE', 'mock')
+  const learnerData = await import('./learnerData')
+  const course = await learnerData.fetchCourse(1)
+  await learnerData.enrolInCourse(course)
+  const base = { course_id: 1, chapter_id: null, instructions: '', due_at: null, max_attempts: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+  vi.spyOn(learnerData, 'fetchAssessments').mockResolvedValue([
+    { ...base, id: 9001, kind: 'quiz', title: 'Chapter quiz', is_published: true },
+    { ...base, id: 9901, kind: 'assignment', title: 'Build a page', is_published: true },
+    { ...base, id: 9902, kind: 'assignment', title: 'Draft assignment', is_published: false },
+  ])
+  const completed = vi.spyOn(learnerData, 'fetchCompletedQuizIds').mockResolvedValue([])
+
+  const [{ default: LearnerScreens }, { Router }, { AuthProvider }] = await Promise.all([
+    import('./LearnerScreens'), import('./router'), import('./auth'),
+  ])
+  window.history.replaceState(null, '', '/courses/1/lessons/101')
+  render(<Router><AuthProvider><LearnerScreens /></AuthProvider></Router>)
+
+  expect(await screen.findByText('Build a page')).toBeInTheDocument()
+  expect(screen.getByText('Chapter quiz')).toBeInTheDocument()
+  expect(screen.queryByText('Draft assignment')).not.toBeInTheDocument()
+  expect(screen.queryByText('No published assignments in this course yet.')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Build a page/ })).toHaveAttribute('href', '/courses/1/assignments/9901')
+  await waitFor(() => expect(completed).toHaveBeenCalledWith(1, [9001]))
+})
+
 test('downloadMaterialFile sends the token and saves the file under its name', async () => {
   localStorage.setItem('co3103.auth.session', JSON.stringify({ access_token: 'tok', user: { id: 1 } }))
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(['%PDF']) })

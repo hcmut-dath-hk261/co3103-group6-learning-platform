@@ -157,6 +157,60 @@ def test_existing_account_keeps_its_password(db_session, trial_accounts, seed_di
     assert verify_password(PASSWORDS["seed_admin_password"], admin.password_hash)
 
 
+def _trial_goal_slugs(session) -> dict[str, str | None]:
+    rows = session.execute(
+        select(User.email, Goal.slug)
+        .outerjoin(Goal, Goal.id == User.goal_id)
+        .where(User.email.like("%@seed.test"))
+    )
+    return dict(rows.all())
+
+
+def test_trial_learner_gets_the_trial_goal_and_others_none(
+    db_session, trial_accounts, seed_dir, monkeypatch
+):
+    monkeypatch.setattr(seed_module, "TRIAL_LEARNER_GOAL", "seedtest-basics")
+
+    seed(db_session, seed_dir)
+
+    assert _trial_goal_slugs(db_session) == {
+        "learner@seed.test": "seedtest-basics",
+        "instructor@seed.test": None,
+        "admin@seed.test": None,
+    }
+
+
+def test_rerun_fills_a_missing_trial_learner_goal(
+    db_session, trial_accounts, seed_dir, monkeypatch
+):
+    seed(db_session, seed_dir)
+    assert _trial_goal_slugs(db_session)["learner@seed.test"] is None
+
+    monkeypatch.setattr(seed_module, "TRIAL_LEARNER_GOAL", "seedtest-basics")
+    seed(db_session, seed_dir)
+
+    assert _trial_goal_slugs(db_session)["learner@seed.test"] == "seedtest-basics"
+
+
+def test_rerun_keeps_a_goal_the_trial_learner_already_has(
+    db_session, trial_accounts, seed_dir, monkeypatch
+):
+    other = GOALS_CSV + "seedtest-other,Another goal,seedtest.loops,0.5\n"
+    (seed_dir / "goals.csv").write_text(other, encoding="utf-8")
+    monkeypatch.setattr(seed_module, "TRIAL_LEARNER_GOAL", "seedtest-other")
+    seed(db_session, seed_dir)
+
+    monkeypatch.setattr(seed_module, "TRIAL_LEARNER_GOAL", "seedtest-basics")
+    seed(db_session, seed_dir)
+
+    assert _trial_goal_slugs(db_session)["learner@seed.test"] == "seedtest-other"
+
+
+def test_repository_trial_goal_exists_in_goals_csv():
+    goal_slugs = {row["goal_slug"] for row in _read_csv(SEED_DIR / "goals.csv")}
+    assert seed_module.TRIAL_LEARNER_GOAL in goal_slugs
+
+
 def test_missing_password_stops_before_writing(db_session, trial_accounts, seed_dir, monkeypatch):
     monkeypatch.setattr(settings, "seed_instructor_password", "")
     before = _row_counts(db_session)
