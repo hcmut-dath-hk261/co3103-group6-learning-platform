@@ -43,7 +43,7 @@ The first run on the 30 course catalog fixes `SMOOTHING_K`, `PREREQUISITE_MASTER
 
 ## Limits
 
-The simulation uses the same topic model as the recommender, so M1 shows that the ranking routes a single gap to the right course as designed. It does not show that the design suits real learners; the pilot (M2 and M3) answers that.
+The simulation uses the same topic model as the recommender, so M1 shows that the ranking routes a single gap to the right course as designed. It does not show that the design suits real learners. That needs a study with real learners: the project planned one as a pilot measuring M2 and M3, and the pilot was not run, so M2 and M3 have no result.
 
 ## Tests
 
