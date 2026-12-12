@@ -168,7 +168,7 @@ The answer is always the same envelope:
 {"items": [], "total": 0, "page": 1, "page_size": 20}
 ```
 
-Every list has a fixed default order that ends with `id`, so the same item never appears on two pages. Pages are counted by offset, because the screens show page numbers and the pilot data is small.
+Every list has a fixed default order that ends with `id`, so the same item never appears on two pages. Pages are counted by offset, because the screens show page numbers and the data set is small.
 
 In code, declare one query model per list endpoint that extends `PageParams` and holds the filters too, then hand the statement to `paginate`. FastAPI splits a model into separate query parameters only when it is the route's only query parameter, which is why the filters live inside the model and not next to it. `list_users` in [`app/api/users.py`](../app/api/users.py) is the worked example:
 
